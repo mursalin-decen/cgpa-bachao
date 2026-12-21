@@ -225,6 +225,7 @@
   #btnPower .cd{position:absolute;left:0;bottom:0;height:100%;width:0%;background:rgba(15,23,42,.45);pointer-events:none}
   #btnPower.ready{animation:powerPulse 1s ease-in-out infinite}
   @keyframes powerPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
+  #btnFull{display:none}
   .foot{text-align:center;color:var(--muted);font-weight:600;font-size:13.5px;margin:12px 4px 4px;line-height:1.55}
   .foot b{color:var(--ink)}
   /* Phone / touch only: backdrop blur over an animating canvas is one of
@@ -239,6 +240,78 @@
   @media (prefers-reduced-motion:reduce){
     h1 .lt,.bigbtn::after,#btnPower.ready,.char,.card{animation:none}
     .char:hover,.bigbtn:hover{transform:none}
+  }
+  /* ---------- Desktop / PC: big cinematic stage ----------
+     The stage takes almost the whole viewport (HUD above, controls
+     below, both compact). The canvas world is rendered through a
+     proportional view scale in JS (VIEW), so character, obstacles
+     and background grow crisply with the stage instead of staying
+     tiny or stretching. Mobile rules below are untouched. */
+  @media (min-width:1024px){
+    body{padding:8px 14px}
+    .wrap{max-width:2360px;width:100%;height:calc(100dvh - 16px);
+      display:flex;flex-direction:column}
+    .hud{flex:0 0 auto;margin-bottom:7px;gap:10px}
+    .stat{min-width:146px;padding:5px 16px;border-radius:17px}
+    .stat .k{font-size:11.5px}
+    .stat .v{font-size:27px}
+    .stat .bar{height:7px;margin-top:3px}
+    .iconbtn{min-height:45px;padding:8px 16px;font-size:15px;border-radius:15px}
+    #btnFull{display:inline-block}
+    .stage{flex:1 1 auto;min-height:430px;border-radius:30px;border-width:3.5px;
+      box-shadow:0 34px 80px rgba(30,64,175,.38),0 0 0 6px rgba(255,255,255,.22)}
+    canvas#game{height:100%;min-height:0}
+    .controls{flex:0 0 auto;margin-top:8px;gap:12px}
+    .ctl{min-height:57px;padding:8px 6px;border-radius:21px}
+    .foot{flex:0 0 auto;margin:6px 4px 0;font-size:12.5px;line-height:1.35}
+    .foot br{display:none}
+    .banner{top:20px;font-size:clamp(21px,2.1vw,33px);padding:11px 34px}
+    .toast{bottom:22px;font-size:17px;padding:10px 24px}
+    .speech{left:10.5%;bottom:28dvh;font-size:18px;max-width:290px;padding:11px 18px}
+    .credit-pill{left:16px;bottom:16px;font-size:12px;padding:6px 13px 7px;border-radius:16px}
+    .credit-pill b{font-size:15.5px}
+    .overlay{padding:22px 18px;backdrop-filter:none;
+      background:linear-gradient(180deg,rgba(12,20,48,.40),rgba(12,20,48,.58))}
+    .card{max-width:min(1260px,95%);padding:26px 36px 20px;border-radius:32px}
+    h1{font-size:clamp(58px,6.4vw,96px)}
+    .sub{font-size:clamp(21px,2.2vw,29px);margin:4px 0 5px}
+    .tag{font-size:16.5px;margin-bottom:16px}
+    .chars{gap:15px;margin-bottom:15px}
+    .char{padding:13px 8px 13px;border-radius:24px}
+    .char canvas{width:clamp(120px,16.5dvh,172px)!important;height:clamp(120px,16.5dvh,172px)!important}
+    .char .nm{font-size:19.5px}
+    .char .pw{font-size:14px;line-height:1.35}
+    .char .badge{font-size:19px;top:9px;right:10px}
+    .how{font-size:17.5px;margin-bottom:16px}
+    .bigbtn{font-size:clamp(30px,3vw,42px);padding:16px 68px;min-height:68px}
+    .reason{font-size:clamp(27px,3vw,40px)}
+    .caught{font-size:20px}
+    .scoregrid{gap:13px;margin:17px 0 6px}
+    .scoregrid .stat{min-width:158px}
+    .btn{font-size:19px;padding:13px 32px;min-height:56px}
+    .wrap:fullscreen{height:100%;width:100%;max-width:none;padding:12px 16px;
+      background:
+        radial-gradient(900px 460px at 12% -5%, rgba(249,115,22,.30), transparent 60%),
+        radial-gradient(900px 500px at 92% 0%, rgba(59,130,246,.32), transparent 60%),
+        linear-gradient(180deg,var(--bg),var(--bg2))}
+    .wrap:-webkit-full-screen{height:100%;width:100%;max-width:none;padding:12px 16px;
+      background:linear-gradient(180deg,var(--bg),var(--bg2))}
+  }
+  @media (min-width:1024px) and (max-height:920px){
+    .overlay{padding:14px 16px}
+    .card{padding:17px 28px 14px;border-radius:27px}
+    h1{font-size:clamp(47px,7.6dvh,66px)}
+    .sub{font-size:20px;margin:2px 0 3px}
+    .tag{font-size:14.5px;margin-bottom:10px}
+    .chars{gap:11px;margin-bottom:10px}
+    .char{padding:9px 6px 9px;border-radius:20px}
+    .char canvas{width:clamp(102px,14.5dvh,130px)!important;height:clamp(102px,14.5dvh,130px)!important}
+    .char .nm{font-size:16.5px}
+    .char .pw{font-size:12.5px}
+    .how{font-size:15px;margin-bottom:10px}
+    .bigbtn{font-size:30px;padding:12px 54px;min-height:58px}
+    .reason{font-size:28px}
+    .btn{font-size:17px;padding:11px 27px;min-height:51px}
   }
   /* ---------- Compact phone layout ---------- */
   @media (max-width:640px){
@@ -277,6 +350,7 @@
     <div class="spacer"></div>
     <button class="iconbtn" id="btnSound" type="button">🔊 Sound ON</button>
     <button class="iconbtn" id="btnPause" type="button">⏸ Pause</button>
+    <button class="iconbtn" id="btnFull" type="button" aria-label="Fullscreen toggle">⛶ Fullscreen</button>
   </div>
 
   <div class="stage" id="stage">
@@ -827,6 +901,13 @@ function stopBgmFile(){
 
 /* ================= Game state ================= */
 var W=960,H=540,DPR=1;
+/* VIEW = proportional world zoom on PC: the logical world stays
+   ~505 units tall, so a taller desktop stage renders character,
+   obstacles and background bigger and crisp (never stretched),
+   while the wider stage shows more road ahead. VIEW=1 on phones,
+   so mobile gameplay/rendering is exactly as before. */
+var VIEW=1,CSSW=960,CSSH=540,camZoom=1;
+var REDUCED_MOTION=!!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
 var state="menu"; /* menu | playing | paused | over */
 var player, obstacles, pickups, particles, floaters, projectiles, trail;
 var speed, distPx, credits, bonus, shield, semester, runTime;
@@ -849,7 +930,7 @@ function cgpa(){
   return Math.min(4.00, v);
 }
 function groundY(){ return H-62; }
-function playerX(){ return Math.max(84, W*0.16); }
+function playerX(){ return Math.max(84, W*(VIEW>1.02?0.135:0.16)); } /* PC: sit a bit left, more road ahead */
 function isDucking(now){
   return (duckHeld || now<duckUntil) && player.y<=0.5;
 }
@@ -866,19 +947,31 @@ var DPR_CAP=[1.1,1.5,2];
 function particleScale(){ return quality>=2?1:(quality===1?0.65:0.4); }
 function particleCap(){ return quality>=2?220:(quality===1?130:70); }
 window.CGPA_PERF=function(){
-  return { quality:quality, phone:IS_PHONE, dpr:DPR,
-    canvasW:canvas.width, canvasH:canvas.height, cssW:Math.round(W), cssH:Math.round(H) };
+  return { quality:quality, phone:IS_PHONE, dpr:DPR, view:+VIEW.toFixed(3),
+    canvasW:canvas.width, canvasH:canvas.height,
+    cssW:Math.round(CSSW), cssH:Math.round(CSSH),
+    worldW:Math.round(W), worldH:Math.round(H) };
 };
 
 /* ================= Resize ================= */
 var bgCache=null;
 function resize(force){
   var r=canvas.getBoundingClientRect();
-  var newW=Math.max(320,r.width), newH=Math.max(280,r.height);
+  var cssW=Math.max(320,r.width), cssH=Math.max(280,r.height);
   var newDPR=Math.min(DPR_CAP[quality], window.devicePixelRatio||1);
-  if(!force && bgCache && Math.abs(newW-W)<1 && Math.abs(newH-H)<1 && newDPR===DPR) return;
-  W=newW; H=newH; DPR=newDPR;
-  canvas.width=Math.round(W*DPR); canvas.height=Math.round(H*DPR);
+  /* PC (matches the >=1024px CSS layout): zoom the world with stage
+     height, capped so at least ~980 world units stay visible across
+     (fair obstacle warning) and never beyond 1.82x. Phones: 1. */
+  var newVIEW=1;
+  if(cssW>=1024){
+    newVIEW=Math.min(cssH/505, cssW/980, 1.82);
+    if(newVIEW<1) newVIEW=1;
+  }
+  if(!force && bgCache && Math.abs(cssW-CSSW)<1 && Math.abs(cssH-CSSH)<1 &&
+     newDPR===DPR && Math.abs(newVIEW-VIEW)<0.001) return;
+  CSSW=cssW; CSSH=cssH; VIEW=newVIEW; DPR=newDPR;
+  W=cssW/VIEW; H=cssH/VIEW;
+  canvas.width=Math.round(cssW*DPR); canvas.height=Math.round(cssH*DPR);
   buildBgCache();
 }
 var resizeQueued=false;
@@ -887,6 +980,7 @@ window.addEventListener("resize",function(){
   requestAnimationFrame(function(){ resizeQueued=false; resize(); });
 });
 window.addEventListener("orientationchange",function(){ setTimeout(resize,120); });
+document.addEventListener("fullscreenchange",function(){ setTimeout(resize,60); syncFullBtn(); });
 
 /* ================= Drawing helpers ================= */
 function rr(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
@@ -1348,9 +1442,9 @@ function drawCharacter(c, x, gy, size, ch, phase, duck, air, alpha, opts){
 var SIGNS=["CANTEEN 🍛","CHA STALL ☕","NOTICE BOARD 📌","CSE LAB 💻","LIBRARY 📚","SEMESTER BREAK →","CLASSROOM 402","VIVA ROOM 😱"];
 var BUILDING_COLS=[["#93c5fd","#60a5fa"],["#a5b4fc","#818cf8"],["#fda4af","#fb7185"],["#6ee7b7","#34d399"]];
 function tileCanvas(w,h){
-  var c=document.createElement("canvas");
-  c.width=Math.max(1,Math.round(w*DPR)); c.height=Math.max(1,Math.round(h*DPR));
-  var g=c.getContext("2d"); g.setTransform(DPR,0,0,DPR,0,0);
+  var c=document.createElement("canvas"), ts=DPR*VIEW; /* tiles stay crisp when zoomed */
+  c.width=Math.max(1,Math.round(w*ts)); c.height=Math.max(1,Math.round(h*ts));
+  var g=c.getContext("2d"); g.setTransform(ts,0,0,ts,0,0);
   return {c:c,g:g,w:w,h:h};
 }
 function buildBgCache(){
@@ -1452,11 +1546,11 @@ if(document.fonts && document.fonts.ready){
 }
 function drawBackground(){
   if(!bgCache) buildBgCache();
-  var gy=groundY(), i, t;
+  var gy=groundY(), i, t, depth=VIEW>1.02?1:0; /* PC: deeper parallax separation */
   t=bgCache.sky; ctx.drawImage(t.c,0,0,t.w,t.h);
   /* clouds (slowest layer) */
   for(i=0;i<5;i++){
-    var cx=((i*300 - bgX*0.08) % (W+280) + W+280) % (W+280) - 140, cy=40+(i%3)*32;
+    var cx=((i*300 - bgX*(0.08+0.03*depth)) % (W+280) + W+280) % (W+280) - 140, cy=40+(i%3)*32;
     ctx.fillStyle="rgba(186,230,253,.8)";
     ctx.beginPath(); ctx.ellipse(cx,cy+9,44,15,0,0,7); ctx.fill();
     ctx.fillStyle="rgba(255,255,255,.95)";
@@ -1464,14 +1558,14 @@ function drawBackground(){
     ctx.ellipse(cx,cy+8,42,13,0,0,7); ctx.fill();
   }
   /* distant campus buildings (pre-rendered tiles) */
-  var bw=196, bOff=bgX*0.22, bStart=Math.floor(bOff/bw), bShift=bOff%bw;
+  var bw=196, bOff=bgX*(0.22+0.05*depth), bStart=Math.floor(bOff/bw), bShift=bOff%bw;
   for(i=-1;i<W/bw+1;i++){
     var bIdx=bStart+i;
     t=bgCache.buildings[((bIdx%8)+8)%8];
     ctx.drawImage(t.c,i*bw-bShift,gy-224,bw,224);
   }
   /* corridor wall modules (pre-rendered tiles) */
-  var mw=330, mOff=bgX*0.52, mStart=Math.floor(mOff/mw), mShift=mOff%mw;
+  var mw=330, mOff=bgX*(0.52+0.07*depth), mStart=Math.floor(mOff/mw), mShift=mOff%mw;
   for(i=-1;i<W/mw+1;i++){
     var mIdx=mStart+i;
     t=bgCache.wall[((mIdx%SIGNS.length)+SIGNS.length)%SIGNS.length];
@@ -2083,7 +2177,20 @@ function updateFx(dt){
 
 /* ================= Render ================= */
 function render(now){
-  ctx.setTransform(DPR,0,0,DPR,0,0);
+  /* subtle camera feel on PC: zoom breathes in as speed climbs
+     (anchored on the player/ground so footing never drifts).
+     Phones and reduced-motion keep a locked 1x camera. */
+  var zoomTarget=1;
+  if(VIEW>1.02 && !REDUCED_MOTION){
+    if(state==="playing" && freezeT<=0)
+      zoomTarget=1+Math.max(0,Math.min(1,(speed-340)/420))*0.05+Math.sin(runTime*2.2)*0.006;
+    else if(state==="menu"||state==="over")
+      zoomTarget=1.016+Math.sin(now/2400)*0.009;
+  }
+  camZoom+=(zoomTarget-camZoom)*0.045;
+  if(Math.abs(zoomTarget-camZoom)<0.0004) camZoom=zoomTarget;
+  var z=VIEW*camZoom, ax=playerX(), ay=groundY();
+  ctx.setTransform(DPR*z,0,0,DPR*z,DPR*ax*(VIEW-z),DPR*ay*(VIEW-z));
   if(shakeT>0) ctx.translate((Math.random()-.5)*10*shakeT*2,(Math.random()-.5)*8*shakeT*2);
   drawBackground();
   var gy=groundY(), px=playerX();
@@ -2091,12 +2198,16 @@ function render(now){
   for(var j=0;j<obstacles.length;j++) drawObstacle(obstacles[j]);
   drawBoss();
   /* speed lines at high speed */
-  if(state==="playing" && speed>540 && freezeT<=0){
-    ctx.strokeStyle="rgba(255,255,255,.55)"; ctx.lineWidth=3; ctx.lineCap="round";
-    for(var sl=0;sl<(quality>=2?7:(quality===1?5:3));sl++){
-      var sy=40+((sl*83+Math.floor(runTime*9)*37)%Math.max(120,gy-90));
-      var sx=W-((runTime*1150+sl*210)%(W+260));
-      ctx.beginPath(); ctx.moveTo(sx,sy); ctx.lineTo(sx+54+speed*0.05,sy); ctx.stroke();
+  if(state==="playing" && speed>520 && freezeT<=0){
+    var rush=Math.max(0,Math.min(1,(speed-520)/240));
+    ctx.lineCap="round";
+    for(var sl=0;sl<(quality>=2?10:(quality===1?6:3));sl++){
+      var sy=36+((sl*83+Math.floor(runTime*9)*37)%Math.max(120,gy-80));
+      var sx=W-((runTime*(1150+rush*650)+sl*210)%(W+320));
+      ctx.strokeStyle="rgba(255,255,255,"+(0.28+rush*0.38)+")";
+      ctx.lineWidth=2.2+rush*1.8;
+      ctx.beginPath(); ctx.moveTo(sx,sy);
+      ctx.lineTo(sx+54+speed*0.05+rush*70,sy); ctx.stroke();
     }
   }
   for(var k=0;k<projectiles.length;k++){
@@ -2209,7 +2320,7 @@ function buildChars(){
     b.type="button"; b.className="char"+(i===charIdx?" sel":"");
     b.setAttribute("aria-label",ch.name+" select koro");
     var badge=document.createElement("span"); badge.className="badge"; badge.textContent="⭐";
-    var cv=document.createElement("canvas"); cv.width=176; cv.height=176;
+    var cv=document.createElement("canvas"); cv.width=352; cv.height=352; /* 2x: crisp on big PC cards */
     cv.style.width="108px"; cv.style.height="108px";
     var nm=document.createElement("div"); nm.className="nm"; nm.textContent=ch.name;
     var pw=document.createElement("div"); pw.className="pw"; pw.textContent=ch.power+" · "+ch.desc;
@@ -2230,6 +2341,7 @@ function drawPreviews(now){
   var t=now/1000;
   for(var i=0;i<previews.length;i++){
     var pv=previews[i], c=pv.ctx, sel=pv.idx===charIdx;
+    c.setTransform(2,0,0,2,0,0);
     c.clearRect(0,0,176,176);
     /* stage backdrop disc */
     var bg=c.createRadialGradient(88,74,10,88,88,86);
@@ -2314,6 +2426,26 @@ function toggleSound(){
   syncSoundBtns();
 }
 $("btnSound").addEventListener("click",toggleSound);
+function syncFullBtn(){
+  var b=$("btnFull"); if(!b) return;
+  b.textContent=document.fullscreenElement?"⛶ Exit Full":"⛶ Fullscreen";
+}
+(function(){
+  var b=$("btnFull"); if(!b) return;
+  b.addEventListener("click",function(){
+    sfx("click");
+    try{
+      if(document.fullscreenElement){ document.exitFullscreen(); }
+      else{
+        var wrapEl=document.querySelector(".wrap");
+        var req=wrapEl.requestFullscreen||wrapEl.webkitRequestFullscreen;
+        if(!req) throw new Error("no fullscreen");
+        var pr=req.call(wrapEl);
+        if(pr && pr.catch) pr.catch(function(){ showToast("Fullscreen ekhane holo na — browser-er F11 chap dao ⛶"); });
+      }
+    }catch(e){ showToast("Fullscreen ekhane holo na — browser-er F11 chap dao ⛶"); }
+  });
+})();
 $("btnSoundMenu").addEventListener("click",toggleSound);
 syncSoundBtns();
 $("btnCopy").addEventListener("click",function(){
@@ -2420,9 +2552,9 @@ function loop(now){
     if(!pausedRendered){ render(now); pausedRendered=true; }
   }else{
     pausedRendered=false;
-    if(quality>=2 || state==="playing" || frameNo%2===0) render(now);
+    if(state==="playing" || frameNo%2===0) render(now); /* menu/over: 30fps bg is plenty on the big PC stage; gameplay every frame */
   }
-  var previewGap=quality>=2?0:(quality===1?33:50);
+  var previewGap=quality>=1?33:50; /* menu previews: 30fps is plenty, saves the big-stage menu */
   if(now-lastPreviewT>=previewGap){ lastPreviewT=now; drawPreviews(now); }
   requestAnimationFrame(loop);
 }
