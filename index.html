@@ -842,11 +842,11 @@ var VOICE_LINES={
 /* character-wise voice feel: slight pitch-up per runner, always cute/light
    (preservesPitch=false, so rate>1 raises pitch; never pitch down/deep) */
 var CHAR_VOICE_RATE={ cr:1.00, bencher:1.04, warrior:1.08, proxy:1.16, pagla:1.12 };
-var BGM_VOLUME=0.14, BGM_DUCK_VOLUME=0.02, VOICE_COOLDOWN_MS=7000;
+var BGM_VOLUME=0.14, BGM_DUCK_VOLUME=0.02, VOICE_COOLDOWN_MS=4000;
 var zenMode=false, funnyBubbleUntil=0;
 function bgmTarget(){ return zenMode?0.055:BGM_VOLUME; }
 var bgmAudio=null, bgmFileFailed=false, bgmFadeTimer=null;
-var voiceEls={}, currentVoiceEl=null, lastVoiceEvent=null, voiceCooldownUntil=0, speechTimer=null, voiceDuckTimer=null;
+var voiceEls={}, currentVoiceEl=null, lastVoiceEvent=null, voiceCooldownUntil=0, speechTimer=null, voiceDuckTimer=null, voiceLog=[];
 
 function getBgmEl(){
   if(!bgmAudio){
@@ -892,21 +892,29 @@ function voiceIsPlaying(){
   return !!(currentVoiceEl && !currentVoiceEl.paused && !currentVoiceEl.ended);
 }
 function stopVoice(){
-  if(currentVoiceEl){ try{ currentVoiceEl.pause(); currentVoiceEl.currentTime=0; }catch(e){} }
+  if(currentVoiceEl){ currentVoiceEl._primeToken=(currentVoiceEl._primeToken||0)+1;
+    try{ currentVoiceEl.pause(); currentVoiceEl.currentTime=0; }catch(e){} }
   currentVoiceEl=null;
   clearTimeout(voiceDuckTimer); duckMusic(false);
   var sp=$("speech"); if(sp) sp.className="speech";
   clearTimeout(speechTimer);
 }
+var zenCalmIdx=0;
+function playZenCalmVoice(){
+  var pool=["zen","cha","sirAbsent","start"];
+  var ev=pool[zenCalmIdx%pool.length];
+  if(playVoiceLine(ev)){ zenCalmIdx++; return true; }
+  return false;
+}
 function playVoiceLine(event,force){
   var line=VOICE_LINES[event]; if(!line) return false;
   var tNow=performance.now();
-  if(!force && tNow<voiceCooldownUntil) return false;   /* strict ~7s cooldown */
+  if(!force && tNow<voiceCooldownUntil) return false;   /* ~4s cooldown, no overlap */
   if(voiceIsPlaying()){
     if(!force) return false;                            /* never overlap */
     stopVoice();                                        /* game-over line wins */
   }
-  voiceCooldownUntil=tNow+VOICE_COOLDOWN_MS; lastVoiceEvent=event;
+  voiceCooldownUntil=tNow+(zenMode?6000:VOICE_COOLDOWN_MS); lastVoiceEvent=event;
   funnyBubbleUntil=tNow+3200;   /* recorded voice bubble wins over funny text */
   /* speech bubble near the character, labelled with who is speaking */
   var sp=$("speech");
@@ -929,6 +937,7 @@ function playVoiceLine(event,force){
    built from the same embedded data URI. Never throws into the game. */
 function attemptVoice(el,event,isRetry){
   try{
+    el._primeToken=(el._primeToken||0)+1;   /* prime callback can no longer kill this */
     el.pause(); el.currentTime=0;
     el.muted=false; el.volume=1.0;
     el.playbackRate=CHAR_VOICE_RATE[CHARS[charIdx].id]||1;
@@ -943,8 +952,16 @@ function attemptVoice(el,event,isRetry){
       clearTimeout(voiceDuckTimer); duckMusic(false);
     };
     var p=el.play();
-    if(p&&p.catch) p.catch(function(){
-      if(!isRetry){ attemptVoice(new Audio(AUDIO_ASSETS.voice[event]),event,true); return; }
+    if(p&&p.then) p.then(function(){
+      el._primed=true;
+      voiceLog.push({event:event,ok:true,retry:!!isRetry,t:Date.now()});
+      if(voiceLog.length>60) voiceLog.shift();
+    },function(){
+      voiceLog.push({event:event,ok:false,retry:!!isRetry,t:Date.now()});
+      if(voiceLog.length>60) voiceLog.shift();
+      if(!isRetry){ var fresh=new Audio(AUDIO_ASSETS.voice[event]);
+        fresh.preload="auto"; fresh.volume=1.0;
+        attemptVoice(fresh,event,true); return; }
       if(currentVoiceEl===el) currentVoiceEl=null;
       clearTimeout(voiceDuckTimer); duckMusic(false);
     });
@@ -959,37 +976,48 @@ function attemptVoice(el,event,isRetry){
    to play for real in this same gesture, so it is not primed.          */
 var audioPrimed=false;
 function primeOne(el){
+  if(!el || el._primed) return;
+  if(el===currentVoiceEl && voiceIsPlaying()){ el._primed=true; return; }
+  var token=(el._primeToken=(el._primeToken||0)+1);
   try{
-    if(el===currentVoiceEl && voiceIsPlaying()) return;
-    el.muted=true;
-    var done=function(){ try{ el.pause(); el.currentTime=0; }catch(e){} el.muted=false; el.volume=1.0; };
+    el.muted=true; el.volume=1.0;
+    var done=function(ok){
+      if(el._primeToken!==token) return;  /* real playback took over: hands off */
+      try{ el.pause(); el.currentTime=0; }catch(e){}
+      el.muted=false; el.volume=1.0;
+      if(ok) el._primed=true;             /* rejected: retry on next gesture */
+    };
     var p=el.play();
-    if(p&&p.then) p.then(done,done); else done();
-  }catch(e){ try{ el.muted=false; }catch(e2){} }
+    if(p&&p.then) p.then(function(){ done(true); },function(){ done(false); });
+    else done(true);
+  }catch(e){ if(el._primeToken===token){ try{ el.muted=false; }catch(e2){} } }
 }
 function primeAudio(exceptEvent,skipBgm){
   ensureAudio();
   if(audioCtx && audioCtx.state==="suspended") audioCtx.resume();
-  if(muted || audioPrimed) return;
+  if(muted) return;
   audioPrimed=true;
-  /* Prime one clip every 80ms instead of all in the tap handler:
-     same unlock result, no first-tap freeze on phones. */
-  var queue=[];
+  /* Prime every not-yet-unlocked clip synchronously inside this gesture.
+     exceptEvent is about to play for real in the same gesture, which
+     unlocks it by itself. Already-primed clips are skipped, so calling
+     this on every tap costs nothing after the first successful unlock. */
   for(var ev in AUDIO_ASSETS.voice){
-    if(ev!==exceptEvent) queue.push(ev);
+    if(ev!==exceptEvent) primeOne(getVoiceEl(ev));
   }
-  (function next(){
-    var ev=queue.shift();
-    if(ev){ primeOne(getVoiceEl(ev)); setTimeout(next,80); return; }
-    if(!skipBgm && bgmAudio && bgmAudio.paused){
-      try{
-        bgmAudio.muted=true;
-        var bp=bgmAudio.play();
-        var bdone=function(){ try{ bgmAudio.pause(); bgmAudio.currentTime=0; }catch(e){} bgmAudio.muted=false; };
-        if(bp&&bp.then) bp.then(bdone,bdone); else bdone();
-      }catch(e){ bgmAudio.muted=false; }
-    }
-  })();
+  if(!skipBgm && bgmAudio && bgmAudio.paused && !bgmAudio._primed){
+    var bel=bgmAudio, btoken=(bel._primeToken=(bel._primeToken||0)+1);
+    try{
+      bel.muted=true;
+      var bdone=function(ok){
+        if(bel._primeToken!==btoken) return;
+        try{ bel.pause(); bel.currentTime=0; }catch(e){}
+        bel.muted=false; if(ok) bel._primed=true;
+      };
+      var bp=bel.play();
+      if(bp&&bp.then) bp.then(function(){ bdone(true); },function(){ bdone(false); });
+      else bdone(true);
+    }catch(e){ if(bel._primeToken===btoken) bel.muted=false; }
+  }
 }
 /* small read-only state hook so playback can be verified in a probe */
 window.CGPA_BACHAO_AUDIO={
@@ -1003,12 +1031,16 @@ window.CGPA_BACHAO_AUDIO={
       bgmPaused:bgmAudio?bgmAudio.paused:null,
       bgmTime:bgmAudio?bgmAudio.currentTime:null,
       bgmVolume:bgmAudio?bgmAudio.volume:null };
-  }
+  },
+  log:function(){ return voiceLog.slice(); },
+  primedEvents:function(){ var out=[];
+    for(var ev in voiceEls){ if(voiceEls[ev]._primed) out.push(ev); } return out; }
 };
 function startBgmFile(){
   if(bgmFileFailed || !AUDIO_ASSETS.bgm) return false;
   try{
     var el=getBgmEl();
+    el._primeToken=(el._primeToken||0)+1; el.muted=false;
     if(!el.paused) return true;                         /* already looping — never stack */
     setBgmVolume(0.02);
     var p=el.play();
@@ -1050,7 +1082,7 @@ function reset(){
   bgX=0; spawnIn=520; pickupIn=380; warnIn=22; warnT=0; dustIn=0;
   freezeT=0; ghostT=0; magnetT=0; invT=0; powerCdT=0; shakeT=0; duckHeld=false; lastPopCgpa=2;
   eventIn=zenMode?20:(12+Math.random()*7); eventT=0; eventKind=""; dimT=0;
-  calmIn=6; zenBumpT=0; missionDistAcc=0;
+  calmIn=8.5; zenBumpT=0; missionDistAcc=0;
 }
 reset();
 
@@ -1385,8 +1417,11 @@ function triggerEvent(forceKind){
     eventT=4; bonus+=35;
     showBanner("😱 Question hard korse re! Speed + bonus!",false,2800); sfx("warn");
   }
-  var evVoice = kind==="sir" ? "sirAbsent" : (kind==="hard" ? "hard" : null);
-  if(!(evVoice && playVoiceLine(evVoice))) sayFunny("event",true);
+  var evVoice = kind==="sir" ? "sirAbsent" : (kind==="hard" ? "hard" :
+    (kind==="cha" ? "cha" : null));
+  var spoke = evVoice ? playVoiceLine(evVoice)
+                      : (zenMode ? playZenCalmVoice() : false);
+  if(!spoke && !zenMode) sayFunny("event",true);
   updateHud();
   return kind;
 }
@@ -1426,8 +1461,8 @@ function setMode(zen,announce){
       v2.name=sanitizeName(nameEl.value); nameEl.value=v2.name; storageSet();
     });
   }
-  $("modeNormal").addEventListener("click",function(){ sfx("click"); setMode(false,true); });
-  $("modeZen").addEventListener("click",function(){ sfx("click"); setMode(true,true); });
+  $("modeNormal").addEventListener("click",function(){ primeAudio(null,true); sfx("click"); setMode(false,true); });
+  $("modeZen").addEventListener("click",function(){ primeAudio(null,true); sfx("click"); setMode(true,true); });
   $("btnChallenge").addEventListener("click",function(){
     sfx("click");
     v2.name=sanitizeName(($("playerName")||{}).value)||v2.name; storageSet();
@@ -2141,7 +2176,8 @@ function spawnObstacle(){
     obstacles.push({type:"viva", x:W+40, w:150, h:52, label:VIVAS[Math.floor(Math.random()*VIVAS.length)],
       reason:"Halay kamda korlo ki! Sir viva-te bass diye diche, ‘mone porche na’ bollei hobe na!"});
     var vivaEv=Math.random()<0.30?"hard":"viva";
-    if(!(Math.random()<0.85 && playVoiceLine(vivaEv))) sayFunny("viva");
+    if(zenMode){ playVoiceLine(vivaEv); }
+    else if(!(Math.random()<0.85 && playVoiceLine(vivaEv))) sayFunny("viva");
     return;
   }
   var roll=Math.random();
@@ -2151,7 +2187,8 @@ function spawnObstacle(){
   }else if(roll<0.62){
     obstacles.push({type:"assignment", x:W+40, w:72, h:56, label:"Assignment Pahar",
       reason:"Mor jala, assignment-er pahar-e chapa porso! Deadline chilo gotokal 😱"});
-    if(!(Math.random()<0.8 && playVoiceLine("assignment"))) sayFunny("assignment");
+    if(zenMode){ playVoiceLine("assignment"); }
+    else if(!(Math.random()<0.8 && playVoiceLine("assignment"))) sayFunny("assignment");
   }else if(roll<0.82){
     obstacles.push({type:"labreport", x:W+40, w:62, h:62, label:"Lab Report",
       reason:"Lab report joma dao! Sign chara dhora khaiso, huni na ni 📁"});
@@ -2521,12 +2558,13 @@ function collect(p){
   }else if(p.type==="cha"){
     bonus+=28; sfx("slurp"); missionProgress("cha",1);
     floater(px,py-48,"Cha power! ☕ +CGPA","#fed7aa"); burst(p.x,p.box.y+19,"#fb923c",14);
-    if(!(Math.random()<0.85 && playVoiceLine("cha"))) sayFunny("cha");
+    if(zenMode){ playVoiceLine("cha"); }
+    else if(!(Math.random()<0.85 && playVoiceLine("cha"))) sayFunny("cha");
   }else{
     shield=true; sfx("shield"); missionProgress("notes",1);
     floater(px,py-48,"Friend-er Notes! Shield 🛡️","#93c5fd"); burst(p.x,p.box.y+19,"#3b82f6",16);
     showToast("Notes paiso — ekbar dhora khaileo bachba! 📒");
-    sayFunny("notes");
+    if(zenMode){ playZenCalmVoice(); } else sayFunny("notes");
   }
 }
 function hitObstacle(o){
@@ -2535,7 +2573,7 @@ function hitObstacle(o){
     invT=1.3; zenBumpT=0.85; shakeT=.18; player.squash=0.86; sfx("shield");
     burst(o.box.x+o.box.w/2,o.box.y+o.box.h/2,"#6ee7b7",18);
     floater(playerX(),groundY()-player.y-120,"Aste! Cha khaw 🍵","#a7f3d0");
-    sayFunny("zenbump",true);
+    playZenCalmVoice();   /* bump = calm voice; floater already shows text */
     return true;
   }
   if(shield){
@@ -2617,8 +2655,10 @@ function update(dt,now){
   if(eventIn<=0 && freezeT<=0) triggerEvent();
   if(zenMode){
     calmIn-=dt;
-    if(calmIn<=0){ calmIn=9+Math.random()*5;
-      if(!(Math.random()<0.45 && playVoiceLine("zen"))) sayFunny("zen"); }
+    if(calmIn<=0){
+      if(playVoiceLine("zen")) calmIn=11+Math.random()*5;
+      else calmIn=3.5;   /* cooldown/overlap: try again soon, no silent bubble */
+    }
   }
   var worldSpeed = freezeT>0 ? 0 : speed;
   if(freezeT>0) freezeT-=dt;
@@ -2637,7 +2677,8 @@ function update(dt,now){
   var newSem=Math.floor(meters()/600)+1;
   if(newSem>semester){
     semester=newSem; showBanner("🎉 Semester "+(semester-1)+" sesh! Cha party pakka!",true,2400);
-    sfx("fanfare"); confetti(playerX()+80,groundY()-150,42); sayFunny("semester");
+    sfx("fanfare"); confetti(playerX()+80,groundY()-150,42);
+    if(zenMode){ playVoiceLine("sirAbsent"); } else sayFunny("semester");
   }
 
   warnIn-=dt;
@@ -2710,7 +2751,8 @@ function update(dt,now){
         floater(px,gy-player.y-122,"Close call! 😱 +CGPA","#fda4af");
         burst(px,gy-player.y-60,"#fda4af",8);
         var nearEv=Math.random()<0.40?"hard":(Math.random()<0.55?"palao":"low");
-        if(!(Math.random()<0.55 && playVoiceLine(nearEv))) sayFunny("near");
+        if(zenMode){ playVoiceLine(nearEv); }
+        else if(!(Math.random()<0.55 && playVoiceLine(nearEv))) sayFunny("near");
       }
     }
     if(o.box && overlap(pBox,o.box)){
@@ -2980,7 +3022,7 @@ function startGame(){
   showBanner(zenMode?"🍵 Zen Mode — nishash naw, cha khaw":
     "🏃 "+CHARS[charIdx].name+" dour shuru, halay!",true,1700);
   showToast(zenMode?"Morte hobe na — aste dourao, cha nao, relax 🍵":CHARS[charIdx].desc,2600);
-  setTimeout(function(){ sayFunny(zenMode?"zen":"start"); },2900);
+  if(!zenMode) setTimeout(function(){ sayFunny("start"); },2900);
   sfx("whistle"); startMusic();
   /* start line immediately, inside the DOUR DAO gesture, every run */
   playVoiceLine(zenMode?"zen":"start",true);
@@ -3069,8 +3111,8 @@ $("btnCopy").addEventListener("click",function(){
 ["btnRestart","btnChange","btnQuit","btnResume","btnCopy"].forEach(function(id){
   $(id).addEventListener("click",function(){ sfx("click"); });
 });
-document.addEventListener("pointerdown",function(){ primeAudio("start",true); },{once:true,passive:true});
-document.addEventListener("keydown",function(){ primeAudio("start",true); },{once:true});
+document.addEventListener("pointerdown",function(){ primeAudio(null,true); },{passive:true});
+document.addEventListener("keydown",function(){ primeAudio(null,true); });
 
 /* ================= Controls ================= */
 function pressJump(e){ if(e) e.preventDefault(); if(state==="playing") jump(); }
