@@ -1,0 +1,414 @@
+/* CGPA Bachao! — styles. Made by Mr. Stranger */
+  :root{
+    --bg:#cdeffd; --bg2:#9fdcff; --panel:#ffffff; --ink:#172554; --muted:#475569;
+    --line:#bfdbfe; --accent:#f97316; --accent2:#dc2626; --good:#059669; --gold:#f59e0b;
+    --shadow:0 22px 50px rgba(30,64,175,.28);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#0b1226; --bg2:#14224a; --panel:#18264a; --ink:#f1f5f9; --muted:#b6c2d9;
+      --line:#2b3c63; --shadow:0 22px 50px rgba(0,0,0,.55); }
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:"Hind Siliguri",system-ui,sans-serif; color:var(--ink);
+    background:
+      radial-gradient(760px 400px at 12% -5%, rgba(249,115,22,.30), transparent 60%),
+      radial-gradient(760px 440px at 92% 0%, rgba(59,130,246,.32), transparent 60%),
+      radial-gradient(600px 500px at 50% 115%, rgba(168,85,247,.20), transparent 60%),
+      linear-gradient(180deg,var(--bg),var(--bg2));
+    min-height:100dvh;
+    padding:14px 12px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px));
+  }
+  .wrap{max-width:1080px;margin:0 auto}
+  /* ---------- HUD: glassy pills ---------- */
+  .hud{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-bottom:10px}
+  .stat{position:relative;overflow:hidden;border-radius:16px;padding:6px 14px;min-width:104px;
+    background:linear-gradient(180deg,rgba(255,255,255,.92),rgba(255,255,255,.62));
+    border:2px solid rgba(255,255,255,.85);
+    box-shadow:0 8px 20px rgba(30,64,175,.16), inset 0 1px 0 #fff, inset 0 -3px 0 rgba(30,64,175,.10)}
+  @media (prefers-color-scheme: dark){
+    .stat{background:linear-gradient(180deg,rgba(38,56,102,.95),rgba(24,38,74,.85));border-color:rgba(147,197,253,.35)}
+  }
+  .stat::after{content:"";position:absolute;left:6%;right:6%;top:3px;height:42%;border-radius:99px;
+    background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,0));pointer-events:none}
+  .stat .k{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+  .stat .v{font-family:"Fredoka","Baloo Da 2",cursive;font-size:27px;font-weight:700;line-height:1.05;display:inline-block}
+  .stat.cgpa .v{background:linear-gradient(180deg,#f87171,#dc2626 60%,#991b1b);
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .v.pop{animation:scorePop .38s cubic-bezier(.2,2.2,.4,1)}
+  @keyframes scorePop{0%{transform:scale(1)}40%{transform:scale(1.28) rotate(-2deg)}100%{transform:scale(1)}}
+  .stat .bar{height:9px;background:rgba(30,64,175,.16);border-radius:99px;overflow:hidden;margin-top:4px;
+    box-shadow:inset 0 2px 3px rgba(15,23,42,.25)}
+  .stat .bar i{display:block;height:100%;width:0%;border-radius:99px;transition:width .25s;
+    background:linear-gradient(180deg,#a3e635,#22c55e 55%,#15803d);box-shadow:inset 0 2px 0 rgba(255,255,255,.6)}
+  .hud .spacer{flex:1}
+  .iconbtn{align-self:center;min-height:44px;padding:8px 14px;border-radius:14px;border:2px solid rgba(255,255,255,.8);
+    background:linear-gradient(180deg,#ffffff,#dbeafe);color:#172554;font-family:"Baloo Da 2",sans-serif;
+    font-weight:800;font-size:14px;cursor:pointer;
+    box-shadow:0 6px 0 rgba(30,64,175,.28),0 10px 18px rgba(30,64,175,.18),inset 0 1px 0 #fff;
+    transition:transform .08s,box-shadow .08s}
+  .iconbtn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(30,64,175,.28),0 5px 10px rgba(30,64,175,.18)}
+  /* ---------- Stage ---------- */
+  .stage{position:relative;border-radius:24px;overflow:hidden;box-shadow:var(--shadow);
+    border:3px solid rgba(23,37,84,.30);background:#7dd3fc;touch-action:none;user-select:none;-webkit-user-select:none}
+  canvas#game{display:block;width:100%;height:min(58dvh,540px);min-height:340px}
+  @media (max-width:640px){ canvas#game{height:min(66dvh,560px);min-height:440px} }
+  @media (max-height:500px) and (orientation:landscape){ canvas#game{height:calc(100dvh - 150px);min-height:260px} }
+  .banner{position:absolute;top:14px;left:50%;z-index:6;white-space:nowrap;pointer-events:none;
+    transform:translateX(-50%) translateY(-90px) scale(.7);opacity:0;
+    background:linear-gradient(180deg,#f87171,#dc2626 55%,#991b1b);color:#fff;
+    font-family:"Fredoka","Baloo Da 2",cursive;font-weight:700;font-size:clamp(17px,3.4vw,27px);
+    padding:9px 26px;border-radius:99px;border:2.5px solid rgba(255,255,255,.75);
+    box-shadow:0 14px 30px rgba(220,38,38,.5),inset 0 2px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.22);
+    transition:transform .38s cubic-bezier(.2,1.9,.35,1),opacity .2s}
+  .banner.show{transform:translateX(-50%) translateY(0) scale(1);opacity:1}
+  .banner.good{background:linear-gradient(180deg,#34d399,#059669 55%,#065f46);box-shadow:0 14px 30px rgba(5,150,105,.5),inset 0 2px 0 rgba(255,255,255,.55),inset 0 -4px 0 rgba(0,0,0,.22)}
+  .toast{position:absolute;bottom:16px;left:50%;z-index:6;pointer-events:none;white-space:nowrap;max-width:94%;
+    transform:translateX(-50%) translateY(18px) scale(.92);opacity:0;
+    background:linear-gradient(180deg,rgba(30,41,59,.95),rgba(15,23,42,.95));color:#fff;
+    border:1.5px solid rgba(255,255,255,.35);
+    font-weight:700;font-size:15px;padding:8px 18px;border-radius:99px;
+    box-shadow:0 12px 26px rgba(15,23,42,.4);transition:transform .3s cubic-bezier(.2,1.8,.4,1),opacity .2s}
+  .toast.show{transform:translateX(-50%) translateY(0) scale(1);opacity:1}
+  .speech{position:absolute;left:13%;bottom:158px;z-index:9;pointer-events:none;max-width:230px;
+    background:linear-gradient(180deg,#ffffff,#fef3c7);color:#172554;
+    font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:16px;line-height:1.25;
+    padding:9px 15px;border-radius:18px;border:2.5px solid #f59e0b;
+    box-shadow:0 12px 26px rgba(15,23,42,.35);
+    transform:scale(.5) rotate(-4deg);opacity:0;transform-origin:20% 100%;
+    transition:transform .3s cubic-bezier(.2,2,.4,1),opacity .18s}
+  .speech::after{content:"";position:absolute;left:26px;bottom:-11px;width:18px;height:18px;
+    background:#fef3c7;border-right:2.5px solid #f59e0b;border-bottom:2.5px solid #f59e0b;
+    transform:rotate(45deg) skew(12deg,12deg);border-bottom-right-radius:5px}
+  .speech.show{transform:scale(1) rotate(-2deg);opacity:1}
+  .speech.over{bottom:auto;top:12px;left:12px}
+  .speech::before{content:attr(data-who);display:block;font-size:11px;font-weight:800;
+    letter-spacing:.04em;color:#b45309;margin-bottom:1px}
+  @media (max-width:640px){ .speech{left:8%;bottom:150px;font-size:14.5px;max-width:190px} }
+  /* ---------- Overlays & cards ---------- */
+  .overlay{position:absolute;inset:0;z-index:8;display:flex;align-items:flex-start;justify-content:center;
+    overflow-y:auto;padding:16px 12px;background:linear-gradient(180deg,rgba(12,20,48,.34),rgba(12,20,48,.55));
+    backdrop-filter:blur(2px)}
+  .overlay[hidden]{display:none}
+  /* Credit pill: pinned to the stage corner so it is always visible on the
+     start screen (the card itself is taller than the stage and clips).
+     Hidden automatically once the menu overlay is hidden for gameplay. */
+  .credit-pill{position:absolute;left:12px;bottom:12px;z-index:10;pointer-events:none;
+    background:linear-gradient(180deg,rgba(30,41,59,.94),rgba(15,23,42,.94));color:#e2e8f0;
+    border:1.5px solid rgba(255,255,255,.55);border-radius:14px;padding:4px 10px 5px;
+    font-size:10.5px;font-weight:600;line-height:1.25;letter-spacing:.02em;
+    box-shadow:0 8px 20px rgba(15,23,42,.4)}
+  .credit-pill b{display:block;font-family:"Baloo Da 2",sans-serif;font-size:13px;
+    font-weight:800;color:#fbbf24;line-height:1.15}
+  #menu[hidden] ~ .credit-pill{display:none}
+  .card{position:relative;border-radius:26px;padding:20px 20px 16px;max-width:880px;width:100%;
+    text-align:center;margin:auto 0;overflow:hidden;
+    background:linear-gradient(180deg,rgba(255,255,255,.97),rgba(239,246,255,.94));
+    border:2.5px solid rgba(255,255,255,.9);
+    box-shadow:0 30px 60px rgba(12,20,48,.45),inset 0 2px 0 #fff,inset 0 -6px 0 rgba(59,130,246,.14);
+    animation:cardIn .55s cubic-bezier(.2,1.6,.35,1) both}
+  @media (prefers-color-scheme: dark){
+    .card{background:linear-gradient(180deg,rgba(30,45,84,.97),rgba(18,28,56,.96));border-color:rgba(147,197,253,.4)}
+  }
+  .card::before{content:"";position:absolute;left:-10%;right:-10%;top:-70px;height:130px;border-radius:50%;
+    background:radial-gradient(closest-side,rgba(251,191,36,.40),transparent);pointer-events:none}
+  @keyframes cardIn{0%{transform:translateY(46px) scale(.92);opacity:0}100%{transform:translateY(0) scale(1);opacity:1}}
+  h1{font-family:"Fredoka","Baloo Da 2",cursive;font-size:clamp(42px,8.5vw,72px);font-weight:700;
+    line-height:1.02;margin:0;letter-spacing:.01em;position:relative}
+  h1 .lt{display:inline-block;
+    background:linear-gradient(180deg,#fde68a 0%,#fb923c 38%,#ef4444 68%,#b91c1c 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 3px 0 rgba(146,64,14,.85)) drop-shadow(0 7px 10px rgba(220,38,38,.35));
+    animation:letterWave 2.6s ease-in-out infinite}
+  @keyframes letterWave{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-6px) rotate(-1.5deg)}}
+  .sub{font-family:"Baloo Da 2",cursive;font-size:clamp(17px,3.4vw,24px);font-weight:800;margin:2px 0 4px;position:relative}
+  .tag{color:var(--muted);font-weight:600;margin:0 0 14px;font-size:15px;position:relative}
+  /* ---------- Character select: glossy 3D cards ---------- */
+  .chars{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 12px;position:relative;perspective:900px}
+  @media (max-width:760px){ .chars{grid-template-columns:repeat(3,1fr)} }
+  .char{position:relative;border:3px solid rgba(191,219,254,.9);border-radius:20px;padding:9px 6px 10px;cursor:pointer;
+    font-family:inherit;color:var(--ink);min-height:44px;overflow:hidden;
+    background:linear-gradient(180deg,#ffffff,#eaf4ff 70%,#dbeafe);
+    box-shadow:0 10px 0 rgba(30,64,175,.16),0 16px 26px rgba(30,64,175,.16),inset 0 2px 0 #fff;
+    transition:transform .18s cubic-bezier(.2,1.6,.4,1),box-shadow .18s,border-color .18s;
+    animation:charIn .6s cubic-bezier(.2,1.7,.35,1) both}
+  @media (prefers-color-scheme: dark){ .char{background:linear-gradient(180deg,#24365f,#18264a)} }
+  .char:nth-child(1){animation-delay:.05s}.char:nth-child(2){animation-delay:.13s}
+  .char:nth-child(3){animation-delay:.21s}.char:nth-child(4){animation-delay:.29s}
+  .char:nth-child(5){animation-delay:.37s}
+  @keyframes charIn{0%{transform:translateY(38px) scale(.85);opacity:0}100%{transform:translateY(0) scale(1);opacity:1}}
+  .char::before{content:"";position:absolute;left:6%;right:6%;top:4px;height:38%;border-radius:16px;
+    background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0));pointer-events:none;z-index:2}
+  .char:hover{transform:translateY(-6px) rotateX(6deg) scale(1.03)}
+  .char:active{transform:translateY(2px) scale(.98)}
+  .char.sel{border-color:#f97316;transform:translateY(-7px) scale(1.045);
+    background:linear-gradient(180deg,#fff7ed,#ffedd5 70%,#fed7aa);
+    box-shadow:0 14px 0 rgba(194,65,12,.30),0 24px 38px rgba(249,115,22,.42),inset 0 2px 0 #fff;
+    animation:charIn .6s cubic-bezier(.2,1.7,.35,1) both, selGlow 1.5s ease-in-out .6s infinite}
+  @media (prefers-color-scheme: dark){ .char.sel{background:linear-gradient(180deg,#4a2c14,#33200f)} }
+  @keyframes selGlow{0%,100%{box-shadow:0 14px 0 rgba(194,65,12,.30),0 24px 38px rgba(249,115,22,.42),0 0 0 0 rgba(249,115,22,.55),inset 0 2px 0 #fff}
+    50%{box-shadow:0 14px 0 rgba(194,65,12,.30),0 24px 38px rgba(249,115,22,.42),0 0 0 9px rgba(249,115,22,0),inset 0 2px 0 #fff}}
+  .char .badge{position:absolute;top:7px;right:7px;z-index:3;font-size:15px;opacity:0;transform:scale(.4) rotate(-30deg);
+    transition:all .25s cubic-bezier(.2,2,.4,1)}
+  .char.sel .badge{opacity:1;transform:scale(1) rotate(0)}
+  .char canvas{display:block;margin:0 auto;position:relative;z-index:1}
+  .char .nm{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:600;font-size:16.5px;line-height:1.15;position:relative;z-index:1}
+  .char .pw{font-size:12.5px;color:var(--muted);font-weight:600;line-height:1.3;margin-top:2px;position:relative;z-index:1}
+  .how{font-weight:700;font-size:15px;margin:0 0 14px;position:relative}
+  .how b{color:var(--accent2)}
+  /* ---------- Buttons: glossy 3D ---------- */
+  .bigbtn{position:relative;overflow:hidden;font-family:"Fredoka","Baloo Da 2",cursive;
+    font-size:clamp(25px,5vw,36px);font-weight:700;letter-spacing:.02em;color:#fff;border:none;border-radius:99px;
+    padding:14px 54px;cursor:pointer;min-height:58px;
+    background:linear-gradient(180deg,#fdba74,#f97316 45%,#ea580c 80%,#c2410c);
+    border:2.5px solid rgba(255,255,255,.65);
+    box-shadow:0 9px 0 #9a3412,0 20px 36px rgba(234,88,12,.5),inset 0 2px 0 rgba(255,255,255,.7),inset 0 -6px 12px rgba(154,52,18,.45);
+    transition:transform .1s,box-shadow .1s}
+  .bigbtn::after{content:"";position:absolute;top:0;left:-70%;width:45%;height:100%;transform:skewX(-22deg);
+    background:linear-gradient(90deg,transparent,rgba(255,255,255,.55),transparent);animation:shine 2.8s ease-in-out infinite}
+  @keyframes shine{0%,55%{left:-70%}90%,100%{left:130%}}
+  .bigbtn:hover{transform:translateY(-2px) scale(1.03)}
+  .bigbtn:active{transform:translateY(6px) scale(.98);
+    box-shadow:0 3px 0 #9a3412,0 10px 20px rgba(234,88,12,.45),inset 0 2px 0 rgba(255,255,255,.7)}
+  .rowbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:12px;position:relative}
+  .btn{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:600;font-size:17px;border-radius:99px;
+    padding:11px 26px;cursor:pointer;min-height:50px;color:#172554;
+    border:2.5px solid rgba(191,219,254,.95);background:linear-gradient(180deg,#ffffff,#dbeafe);
+    box-shadow:0 6px 0 rgba(30,64,175,.30),0 12px 22px rgba(30,64,175,.18),inset 0 2px 0 #fff;
+    transition:transform .09s,box-shadow .09s}
+  .btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(30,64,175,.30),0 6px 12px rgba(30,64,175,.18)}
+  .btn.primary{background:linear-gradient(180deg,#fdba74,#f97316 50%,#ea580c);color:#fff;border-color:rgba(255,255,255,.65);
+    box-shadow:0 7px 0 #9a3412,0 16px 30px rgba(234,88,12,.45),inset 0 2px 0 rgba(255,255,255,.7)}
+  .btn.primary:active{box-shadow:0 2px 0 #9a3412,0 8px 16px rgba(234,88,12,.4)}
+  .reason{font-family:"Fredoka","Baloo Da 2",cursive;font-size:clamp(22px,4.4vw,32px);font-weight:600;line-height:1.25;margin:4px 0 6px;position:relative}
+  .caught{font-weight:800;color:var(--accent2);margin:0;font-size:17px;position:relative;
+    animation:caughtShake .5s ease-in-out}
+  @keyframes caughtShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px) rotate(-1deg)}75%{transform:translateX(5px) rotate(1deg)}}
+  .scoregrid{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:14px 0 4px;position:relative}
+  .scoregrid .stat{min-width:118px}
+  /* ---------- Touch controls ---------- */
+  .controls{display:flex;gap:10px;margin-top:12px;align-items:stretch}
+  .ctl{flex:1;position:relative;overflow:hidden;font-family:"Fredoka","Baloo Da 2",cursive;font-weight:700;
+    font-size:clamp(18px,3.6vw,23px);border:2.5px solid rgba(255,255,255,.6);border-radius:20px;
+    padding:16px 6px;cursor:pointer;color:#fff;min-height:66px;touch-action:none;user-select:none;-webkit-user-select:none;
+    text-shadow:0 2px 0 rgba(0,0,0,.25);
+    transition:transform .08s,box-shadow .08s}
+  .ctl::before{content:"";position:absolute;left:5%;right:5%;top:4px;height:40%;border-radius:14px;
+    background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,0));pointer-events:none}
+  .ctl:active{transform:translateY(5px) scale(.98)}
+  .ctl small{display:block;font-family:"Hind Siliguri",sans-serif;font-size:12px;font-weight:700;opacity:.95;text-shadow:none}
+  #btnJump{background:linear-gradient(180deg,#4ade80,#22c55e 50%,#15803d);flex:1.35;
+    box-shadow:0 8px 0 #14532d,0 16px 28px rgba(21,128,61,.42),inset 0 2px 0 rgba(255,255,255,.6)}
+  #btnJump:active{box-shadow:0 3px 0 #14532d,0 8px 16px rgba(21,128,61,.4)}
+  #btnDuck{background:linear-gradient(180deg,#60a5fa,#3b82f6 50%,#1d4ed8);
+    box-shadow:0 8px 0 #1e3a8a,0 16px 28px rgba(29,78,216,.42),inset 0 2px 0 rgba(255,255,255,.6)}
+  #btnDuck:active{box-shadow:0 3px 0 #1e3a8a,0 8px 16px rgba(29,78,216,.4)}
+  #btnPower{background:linear-gradient(180deg,#c084fc,#a855f7 50%,#7e22ce);
+    box-shadow:0 8px 0 #581c87,0 16px 28px rgba(126,34,206,.42),inset 0 2px 0 rgba(255,255,255,.6)}
+  #btnPower:active{box-shadow:0 3px 0 #581c87,0 8px 16px rgba(126,34,206,.4)}
+  #btnPower .cd{position:absolute;left:0;bottom:0;height:100%;width:0%;background:rgba(15,23,42,.45);pointer-events:none}
+  #btnPower.ready{animation:powerPulse 1s ease-in-out infinite}
+  @keyframes powerPulse{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
+  #btnFull{display:none}
+  .foot{text-align:center;color:var(--muted);font-weight:600;font-size:13.5px;margin:12px 4px 4px;line-height:1.55}
+  .foot b{color:var(--ink)}
+  /* Phone / touch only: backdrop blur over an animating canvas is one of
+     the biggest mobile GPU costs. Desktop keeps the blur exactly as-is. */
+  @media (pointer:coarse), (max-width:760px){
+    .overlay{backdrop-filter:none;background:linear-gradient(180deg,rgba(12,20,48,.48),rgba(12,20,48,.66))}
+    h1 .lt{filter:drop-shadow(0 3px 0 rgba(146,64,14,.85))}
+    .bigbtn::after{animation:none}
+    .char.sel{animation:charIn .6s cubic-bezier(.2,1.7,.35,1) both}
+  }
+  html,body{overscroll-behavior-y:none}
+  @media (prefers-reduced-motion:reduce){
+    h1 .lt,.bigbtn::after,#btnPower.ready,.char,.card{animation:none}
+    .char:hover,.bigbtn:hover{transform:none}
+  }
+  /* ---------- Desktop / PC: big cinematic stage ----------
+     The stage takes almost the whole viewport (HUD above, controls
+     below, both compact). The canvas world is rendered through a
+     proportional view scale in JS (VIEW), so character, obstacles
+     and background grow crisply with the stage instead of staying
+     tiny or stretching. Mobile rules below are untouched. */
+  @media (min-width:1024px){
+    body{padding:8px 14px}
+    .wrap{max-width:2360px;width:100%;height:calc(100dvh - 16px);
+      display:flex;flex-direction:column}
+    .hud{flex:0 0 auto;margin-bottom:7px;gap:10px}
+    .stat{min-width:146px;padding:5px 16px;border-radius:17px}
+    .stat .k{font-size:11.5px}
+    .stat .v{font-size:27px}
+    .stat .bar{height:7px;margin-top:3px}
+    .iconbtn{min-height:45px;padding:8px 16px;font-size:15px;border-radius:15px}
+    #btnFull{display:inline-block}
+    .stage{flex:1 1 auto;min-height:430px;border-radius:30px;border-width:3.5px;
+      box-shadow:0 34px 80px rgba(30,64,175,.38),0 0 0 6px rgba(255,255,255,.22)}
+    canvas#game{height:100%;min-height:0}
+    .controls{flex:0 0 auto;margin-top:8px;gap:12px}
+    .ctl{min-height:57px;padding:8px 6px;border-radius:21px}
+    .foot{flex:0 0 auto;margin:6px 4px 0;font-size:12.5px;line-height:1.35}
+    .foot br{display:none}
+    .banner{top:20px;font-size:clamp(21px,2.1vw,33px);padding:11px 34px}
+    .toast{bottom:22px;font-size:17px;padding:10px 24px}
+    .speech{left:10.5%;bottom:28dvh;font-size:18px;max-width:290px;padding:11px 18px}
+    .credit-pill{left:16px;bottom:16px;font-size:12px;padding:6px 13px 7px;border-radius:16px}
+    .credit-pill b{font-size:15.5px}
+    .overlay{padding:22px 18px;backdrop-filter:none;
+      background:linear-gradient(180deg,rgba(12,20,48,.40),rgba(12,20,48,.58))}
+    .card{max-width:min(1260px,95%);padding:26px 36px 20px;border-radius:32px}
+    h1{font-size:clamp(58px,6.4vw,96px)}
+    .sub{font-size:clamp(21px,2.2vw,29px);margin:4px 0 5px}
+    .tag{font-size:16.5px;margin-bottom:16px}
+    .chars{gap:15px;margin-bottom:15px}
+    .char{padding:13px 8px 13px;border-radius:24px}
+    .char canvas{width:clamp(120px,16.5dvh,172px)!important;height:clamp(120px,16.5dvh,172px)!important}
+    .char .nm{font-size:19.5px}
+    .char .pw{font-size:14px;line-height:1.35}
+    .char .badge{font-size:19px;top:9px;right:10px}
+    .how{font-size:17.5px;margin-bottom:16px}
+    .bigbtn{font-size:clamp(30px,3vw,42px);padding:16px 68px;min-height:68px}
+    .reason{font-size:clamp(27px,3vw,40px)}
+    .caught{font-size:20px}
+    .scoregrid{gap:13px;margin:17px 0 6px}
+    .scoregrid .stat{min-width:158px}
+    .btn{font-size:19px;padding:13px 32px;min-height:56px}
+    .wrap:fullscreen{height:100%;width:100%;max-width:none;padding:12px 16px;
+      background:
+        radial-gradient(900px 460px at 12% -5%, rgba(249,115,22,.30), transparent 60%),
+        radial-gradient(900px 500px at 92% 0%, rgba(59,130,246,.32), transparent 60%),
+        linear-gradient(180deg,var(--bg),var(--bg2))}
+    .wrap:-webkit-full-screen{height:100%;width:100%;max-width:none;padding:12px 16px;
+      background:linear-gradient(180deg,var(--bg),var(--bg2))}
+  }
+  @media (min-width:1024px) and (max-height:920px){
+    .overlay{padding:14px 16px}
+    .card{padding:17px 28px 14px;border-radius:27px}
+    h1{font-size:clamp(47px,7.6dvh,66px)}
+    .sub{font-size:20px;margin:2px 0 3px}
+    .tag{font-size:14.5px;margin-bottom:10px}
+    .chars{gap:11px;margin-bottom:10px}
+    .char{padding:9px 6px 9px;border-radius:20px}
+    .char canvas{width:clamp(102px,14.5dvh,130px)!important;height:clamp(102px,14.5dvh,130px)!important}
+    .char .nm{font-size:16.5px}
+    .char .pw{font-size:12.5px}
+    .how{font-size:15px;margin-bottom:10px}
+    .bigbtn{font-size:30px;padding:12px 54px;min-height:58px}
+    .reason{font-size:28px}
+    .btn{font-size:17px;padding:11px 27px;min-height:51px}
+  }
+  /* ---------- V2: challenge / missions / zen / score card ---------- */
+  .challenge-banner{position:relative;margin:0 auto 10px;max-width:640px;
+    background:linear-gradient(180deg,#fef3c7,#fde68a);color:#78350f;
+    border:2.5px solid #f59e0b;border-radius:16px;padding:8px 16px;
+    font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:16.5px;line-height:1.3;
+    box-shadow:0 8px 20px rgba(245,158,11,.35),inset 0 2px 0 #fff}
+  .challenge-banner[hidden]{display:none}
+  .v2row{display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;
+    margin:0 0 10px;position:relative}
+  .seg{display:inline-flex;background:rgba(30,64,175,.12);border:2px solid rgba(147,197,253,.7);
+    border-radius:99px;padding:3px;gap:3px}
+  .seg button{font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:14.5px;
+    border:none;border-radius:99px;padding:7px 16px;min-height:40px;cursor:pointer;
+    background:transparent;color:var(--muted);transition:all .15s}
+  .seg button.on{background:linear-gradient(180deg,#fdba74,#f97316);color:#fff;
+    box-shadow:0 4px 10px rgba(234,88,12,.4)}
+  .seg button.on.zen-on{background:linear-gradient(180deg,#6ee7b7,#059669);
+    box-shadow:0 4px 10px rgba(5,150,105,.4)}
+  .bestline{font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:15px;
+    background:rgba(245,158,11,.16);border:2px solid rgba(245,158,11,.55);
+    color:var(--ink);border-radius:99px;padding:7px 16px;min-height:40px;
+    display:inline-flex;align-items:center}
+  .missions{position:relative;margin:0 auto 12px;max-width:820px;
+    background:linear-gradient(180deg,rgba(255,255,255,.85),rgba(239,246,255,.75));
+    border:2px solid rgba(147,197,253,.8);border-radius:18px;padding:9px 12px 10px;
+    box-shadow:inset 0 2px 0 #fff,0 8px 18px rgba(30,64,175,.12)}
+  @media (prefers-color-scheme: dark){
+    .missions{background:linear-gradient(180deg,rgba(38,56,102,.9),rgba(24,38,74,.85))}
+    .challenge-banner{background:linear-gradient(180deg,#453008,#33240a);color:#fde68a}
+  }
+  .missions .mhead{font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:14.5px;
+    display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:7px}
+  .missions .mgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+  .mission{background:rgba(59,130,246,.10);border:1.5px solid rgba(147,197,253,.65);
+    border-radius:13px;padding:6px 8px;font-size:13px;font-weight:700;line-height:1.3;text-align:left}
+  .mission .mp{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:600;color:var(--accent2)}
+  .mission.done{background:rgba(34,197,94,.16);border-color:rgba(34,197,94,.6)}
+  .mission.done .mp{color:var(--good)}
+  .nameinput{font-family:"Baloo Da 2",sans-serif;font-weight:700;font-size:15px;
+    border:2.5px solid rgba(147,197,253,.9);border-radius:99px;padding:9px 18px;
+    min-height:48px;width:min(280px,86%);text-align:center;color:#172554;background:#fff;
+    outline:none}
+  .nameinput:focus{border-color:#f97316;box-shadow:0 0 0 4px rgba(249,115,22,.25)}
+  .challenge-result{font-family:"Baloo Da 2",sans-serif;font-weight:800;font-size:17px;
+    margin:8px 0 0;position:relative;line-height:1.35}
+  .challenge-result[hidden]{display:none}
+  .overgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;
+    max-width:640px;margin:14px auto 0;position:relative}
+  .overgrid .btn{padding:11px 10px;font-size:16px}
+  .overgrid .wide{grid-column:1/-1}
+  body.zen-mode{background:
+    radial-gradient(760px 400px at 12% -5%, rgba(110,231,183,.35), transparent 60%),
+    radial-gradient(760px 440px at 92% 0%, rgba(165,243,252,.4), transparent 60%),
+    linear-gradient(180deg,#d1fae5,#a7f3d0)}
+  @media (prefers-color-scheme: dark){
+    body.zen-mode{background:linear-gradient(180deg,#0a2a22,#0e3a2e)}
+  }
+  @media (max-width:640px){
+    .challenge-banner{font-size:14px;padding:7px 12px;margin-bottom:8px}
+    .v2row{gap:6px;margin-bottom:8px;flex-wrap:nowrap}
+    .seg button{font-size:12px;padding:6px 10px;min-height:36px;white-space:nowrap}
+    .bestline{font-size:12px;padding:6px 10px;min-height:36px;white-space:nowrap}
+    .missions{padding:7px 8px 8px;margin-bottom:9px;border-radius:15px}
+    .missions .mhead{font-size:12.5px;margin-bottom:5px}
+    .missions .mgrid{gap:5px}
+    .mission{font-size:11px;padding:5px 6px;border-radius:10px}
+    .overgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
+    .overgrid .btn{font-size:14.5px;padding:10px 6px;min-height:48px}
+    .challenge-result{font-size:15px}
+    .nameinput{font-size:14px;min-height:44px}
+    #menu .card{display:flex;flex-direction:column}
+    #menu .card>*{flex:0 0 auto}
+    #btnStart{order:7;align-self:center;margin-top:2px}
+    #menu .missions{order:8;margin-top:10px;width:100%}
+    #menu .how{order:9}
+    #menu .card>div:last-child{order:10}
+  }
+  @media (min-width:1024px){
+    .missions{max-width:920px;padding:11px 16px 12px}
+    .mission{font-size:14.5px;padding:8px 11px}
+    .missions .mhead{font-size:16px}
+    .challenge-banner{font-size:19px}
+    .overgrid{max-width:720px}
+  }
+  /* ---------- Compact phone layout ---------- */
+  @media (max-width:640px){
+    body{padding:8px 8px max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px))}
+    .hud{gap:6px;margin-bottom:8px}
+    .stat{min-width:0;flex:1 1 29%;padding:4px 8px;border-radius:12px}
+    .stat .k{font-size:9.5px} .stat .v{font-size:19px}
+    .iconbtn{min-height:38px;padding:6px 10px;font-size:12.5px}
+    .overlay{padding:8px 8px 58px}
+    .card{padding:10px 10px 10px;border-radius:20px}
+    h1{font-size:34px}
+    .sub{font-size:15px;margin:0 0 2px}
+    .credit-pill{left:8px;bottom:8px;font-size:9.5px;padding:4px 8px;border-radius:10px}
+    .credit-pill b{display:inline;font-size:11px;margin-left:3px}
+    .tag{display:none}
+    .chars{grid-template-columns:repeat(3,1fr);gap:7px;margin-bottom:9px}
+    .char{padding:5px 4px 6px;border-radius:15px;border-width:2.5px}
+    .char canvas{width:46px!important;height:46px!important}
+    .char .nm{font-size:13px}
+    .char .pw{font-size:10px;line-height:1.2}
+    .how{font-size:11.5px;margin-bottom:8px;line-height:1.4}
+    .bigbtn{font-size:25px;padding:11px 40px;min-height:52px}
+    .reason{font-size:22px}
+    .scoregrid .stat{min-width:0;flex:1 1 40%}
+    .banner{white-space:normal;text-align:center;max-width:92%;font-size:15.5px;
+      border-radius:20px;padding:8px 16px;line-height:1.25}
+    .toast{white-space:normal;text-align:center;width:max-content;max-width:92%;
+      border-radius:18px;font-size:13.5px;line-height:1.3}
+    .controls{gap:8px;margin-top:10px}
+    .ctl{min-height:60px;padding:12px 4px}
+  }
