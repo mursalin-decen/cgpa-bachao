@@ -842,12 +842,42 @@ var VOICE_LINES={
 /* character-wise voice feel: slight pitch-up per runner, always cute/light
    (preservesPitch=false, so rate>1 raises pitch; never pitch down/deep) */
 var CHAR_VOICE_RATE={ cr:1.00, bencher:1.04, warrior:1.08, proxy:1.16, pagla:1.12 };
-var BGM_VOLUME=0.14, BGM_DUCK_VOLUME=0.02, VOICE_COOLDOWN_MS=4000;
+var BGM_VOLUME=0.13, BGM_DUCK_VOLUME=0.008;   /* deep duck: voice sits on top */
+/* Voice engine v3 (reliability fix):
+   - Primary playback is WebAudio decoded buffers. The AudioContext is
+     resumed inside a real tap, after which buffer sources can start at
+     any moment (spawn/approach/collect timers) without per-element
+     autoplay rejection -- the old HTMLAudio-only path could be refused
+     outside a gesture, leaving a silent text bubble.
+   - A line that arrives while another is speaking (or in the short gap
+     after one) is QUEUED by priority and spoken next, never dropped
+     into a text-only fallback. Important lines preempt calm ones.
+   - Per-line gain evens out loudness (measured mean -20..-25 dB across
+     the 12 clips) through a gentle compressor so nothing clips.
+   - HTMLAudio elements remain only as a fallback if decoding fails.  */
+var VOICE_PRIORITY={ over:100, start:95, assignment:90, warn:86, palao:84,
+  viva:82, hard:80, sirAbsent:72, proxy:68, low:62, cha:54, zen:44 };
+var VOICE_GAIN={ start:1.05, low:1.55, viva:1.32, hard:1.50, warn:1.05,
+  cha:1.25, proxy:1.05, assignment:1.08, palao:1.18, sirAbsent:1.20,
+  zen:1.75, over:1.40 };
+/* same line will not repeat inside this window (bubble also stays away,
+   so a repeat is never shown as silent text) */
+var VOICE_REPEAT_MS={ assignment:6500, viva:6500, hard:9000, cha:6000,
+  low:9000, proxy:7000, palao:9000, warn:9000, sirAbsent:9000, zen:8000,
+  start:0, over:0 };
 var zenMode=false, funnyBubbleUntil=0;
-function bgmTarget(){ return zenMode?0.055:BGM_VOLUME; }
+function bgmTarget(){ return zenMode?0.05:BGM_VOLUME; }
 var bgmAudio=null, bgmFileFailed=false, bgmFadeTimer=null;
-var voiceEls={}, currentVoiceEl=null, lastVoiceEvent=null, voiceCooldownUntil=0, speechTimer=null, voiceDuckTimer=null, voiceLog=[];
-
+var voiceEls={}, currentVoiceEl=null, currentVoiceSrc=null,
+    currentVoiceEvent=null, currentVoiceVia=null, currentVoiceStartedAt=0,
+    currentVoiceDurMs=0, lastVoiceEvent=null, lastVoicePlayedAt={},
+    voiceQueue=[], voiceGapUntil=0, voiceDrainTimer=null,
+    speechTimer=null, voiceDuckTimer=null, voiceLog=[], voiceSeq=0;
+var voiceBuffers={}, voiceBufferState={}, voiceGainNode=null, voiceComp=null;
+function voiceLogPush(e){
+  e.t=Date.now(); voiceLog.push(e);
+  if(voiceLog.length>80) voiceLog.shift();
+}
 function getBgmEl(){
   if(!bgmAudio){
     bgmAudio=new Audio(AUDIO_ASSETS.bgm);
@@ -868,10 +898,49 @@ function getVoiceEl(event){
   }
   return voiceEls[event];
 }
-/* Warm up only the BGM element, after first paint, so page load and the
-   first tap never decode ~9 clips at once. Voice elements are created
-   on demand and primed staggered inside the first user gesture. */
-setTimeout(function(){ try{ getBgmEl(); }catch(e){} },1200);
+/* ---- decode all 12 clips to WebAudio buffers (idle, staggered by the
+   decoder itself; ~350 KB total, no gameplay jank) ---- */
+function decodeVoiceBuffers(){
+  if(!ensureAudio() || !audioCtx.decodeAudioData) return;
+  Object.keys(AUDIO_ASSETS.voice).forEach(function(ev){
+    if(voiceBufferState[ev]) return;
+    voiceBufferState[ev]="loading";
+    var settled=false;
+    function ok(buf){
+      if(settled) return; settled=true;
+      voiceBuffers[ev]=buf; voiceBufferState[ev]="ready";
+    }
+    function fail(){
+      if(settled) return; settled=true;
+      voiceBufferState[ev]="failed";
+      voiceLogPush({event:ev,ok:false,via:"decode"});
+    }
+    try{
+      var bin=atob(AUDIO_ASSETS.voice[ev].split(",")[1]);
+      var ab=new ArrayBuffer(bin.length), bytes=new Uint8Array(ab);
+      for(var i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+      var p=audioCtx.decodeAudioData(ab,ok,fail);
+      if(p && p.then) p.then(ok,fail);
+    }catch(e){ fail(); }
+  });
+}
+function voiceDest(){
+  if(!audioCtx) return null;
+  if(!voiceGainNode){
+    voiceComp=audioCtx.createDynamicsCompressor();
+    voiceComp.threshold.value=-18; voiceComp.knee.value=24;
+    voiceComp.ratio.value=8; voiceComp.attack.value=0.003;
+    voiceComp.release.value=0.18;
+    voiceGainNode=audioCtx.createGain(); voiceGainNode.gain.value=1;
+    voiceGainNode.connect(voiceComp); voiceComp.connect(masterGain);
+  }
+  return voiceGainNode;
+}
+/* Warm up after first paint: BGM element + decoded voice buffers, so the
+   first DOUR DAO tap already has every line ready to speak. */
+setTimeout(function(){
+  try{ ensureAudio(); decodeVoiceBuffers(); getBgmEl(); }catch(e){}
+},900);
 
 function setBgmVolume(v){ if(bgmAudio) bgmAudio.volume=Math.max(0,Math.min(1,v)); }
 function fadeBgmTo(target,ms){
@@ -884,20 +953,191 @@ function fadeBgmTo(target,ms){
   },50);
 }
 function duckMusic(on){
-  if(bgmAudio && !bgmAudio.paused) fadeBgmTo(on?BGM_DUCK_VOLUME:bgmTarget(), on?160:420);
+  if(bgmAudio && !bgmAudio.paused) fadeBgmTo(on?BGM_DUCK_VOLUME:bgmTarget(), on?120:420);
   if(audioCtx && musicGain)
-    musicGain.gain.setTargetAtTime(on?0.035:0.15,audioCtx.currentTime,0.12);
+    musicGain.gain.setTargetAtTime(on?0.02:0.15,audioCtx.currentTime,0.10);
 }
 function voiceIsPlaying(){
-  return !!(currentVoiceEl && !currentVoiceEl.paused && !currentVoiceEl.ended);
+  return !!(currentVoiceSrc ||
+    (currentVoiceEl && !currentVoiceEl.paused && !currentVoiceEl.ended));
+}
+function showVoiceBubble(event,durMs){
+  var sp=$("speech"); if(!sp) return;
+  sp.textContent=VOICE_LINES[event];
+  sp.setAttribute("data-who","🎙️ "+CHARS[charIdx].name);
+  sp.className="speech show"+(event==="over"?" over":"");
+  clearTimeout(speechTimer);
+  funnyBubbleUntil=performance.now()+durMs+500;
+  speechTimer=setTimeout(function(){
+    if(!voiceIsPlaying() && !voiceQueue.length) sp.className="speech";
+  },durMs);
+}
+function stopCurrentVoice(){
+  voiceSeq++;                       /* invalidate pending callbacks */
+  if(currentVoiceSrc){
+    try{ currentVoiceSrc.onended=null; currentVoiceSrc.stop(); }catch(e){}
+    currentVoiceSrc=null;
+  }
+  if(currentVoiceEl){
+    currentVoiceEl._primeToken=(currentVoiceEl._primeToken||0)+1;
+    try{ currentVoiceEl.pause(); currentVoiceEl.currentTime=0; }catch(e){}
+    currentVoiceEl=null;
+  }
+  currentVoiceEvent=null; currentVoiceVia=null;
+  clearTimeout(voiceDuckTimer);
 }
 function stopVoice(){
-  if(currentVoiceEl){ currentVoiceEl._primeToken=(currentVoiceEl._primeToken||0)+1;
-    try{ currentVoiceEl.pause(); currentVoiceEl.currentTime=0; }catch(e){} }
-  currentVoiceEl=null;
-  clearTimeout(voiceDuckTimer); duckMusic(false);
+  voiceQueue=[]; clearTimeout(voiceDrainTimer); voiceGapUntil=0;
+  stopCurrentVoice(); duckMusic(false);
   var sp=$("speech"); if(sp) sp.className="speech";
-  clearTimeout(speechTimer);
+  clearTimeout(speechTimer); funnyBubbleUntil=0;
+}
+function finishVoice(event,seq){
+  if(seq!==voiceSeq) return;
+  currentVoiceSrc=null; currentVoiceEl=null;
+  currentVoiceEvent=null; currentVoiceVia=null;
+  clearTimeout(voiceDuckTimer);
+  voiceGapUntil=performance.now()+(zenMode?1100:650);
+  if(voiceQueue.length){ duckMusic(true); scheduleVoiceDrain(); }
+  else duckMusic(false);
+}
+function scheduleVoiceDrain(){
+  clearTimeout(voiceDrainTimer);
+  var wait=Math.max(0,voiceGapUntil-performance.now());
+  voiceDrainTimer=setTimeout(drainVoiceQueue,wait+20);
+}
+function drainVoiceQueue(){
+  if(muted || voiceIsPlaying()) return;
+  var tNow=performance.now();
+  voiceQueue=voiceQueue.filter(function(q){ return tNow-q.at<8000; });
+  if(!voiceQueue.length){ duckMusic(false); return; }
+  if(tNow<voiceGapUntil){ scheduleVoiceDrain(); return; }
+  voiceQueue.sort(function(a,b){ return b.pri-a.pri || a.at-b.at; });
+  var next=voiceQueue.shift();
+  startVoiceNow(next.event);
+}
+function startVoiceNow(event){
+  var seq=++voiceSeq, rate=CHAR_VOICE_RATE[CHARS[charIdx].id]||1;
+  lastVoiceEvent=event; currentVoiceEvent=event;
+  lastVoicePlayedAt[event]=performance.now();
+  currentVoiceStartedAt=performance.now();
+  var buf=voiceBuffers[event], durMs=2600;
+  if(buf && isFinite(buf.duration) && buf.duration>0)
+    durMs=Math.max(1800,buf.duration/rate*1000);
+  else{
+    try{ var d=getVoiceEl(event).duration;
+      if(isFinite(d)&&d>0) durMs=Math.max(1800,d/rate*1000); }catch(e){}
+  }
+  currentVoiceDurMs=durMs;
+  showVoiceBubble(event,durMs+350);   /* bubble and voice start together */
+  duckMusic(true);
+  clearTimeout(voiceDuckTimer);
+  voiceDuckTimer=setTimeout(function(){ finishVoice(event,seq); },durMs+1200);
+  if(buf && audioCtx){
+    try{
+      if(audioCtx.state==="suspended") audioCtx.resume();
+      var src=audioCtx.createBufferSource(); src.buffer=buf;
+      src.playbackRate.value=rate;
+      var g=audioCtx.createGain(); g.gain.value=VOICE_GAIN[event]||1;
+      src.connect(g); g.connect(voiceDest());
+      src.onended=function(){ finishVoice(event,seq); };
+      currentVoiceSrc=src; currentVoiceVia="webaudio";
+      src.start();
+      voiceLogPush({event:event,ok:true,via:"webaudio",gain:VOICE_GAIN[event]||1});
+      return;
+    }catch(e){ currentVoiceSrc=null; }
+  }
+  currentVoiceVia="element";
+  attemptVoice(getVoiceEl(event),event,false,seq);
+}
+function playVoiceLine(event,force){
+  var line=VOICE_LINES[event]; if(!line) return false;
+  var tNow=performance.now(), pri=VOICE_PRIORITY[event]||50;
+  if(muted){                          /* Sound OFF: bubble only, by choice */
+    showVoiceBubble(event,2600);
+    voiceLogPush({event:event,ok:false,via:"muted"});
+    return true;
+  }
+  ensureAudio();
+  if(audioCtx && audioCtx.state==="suspended") audioCtx.resume();
+  decodeVoiceBuffers();
+  if(force){                          /* start / game-over / tap test wins */
+    voiceQueue=[]; clearTimeout(voiceDrainTimer); voiceGapUntil=0;
+    stopCurrentVoice();
+    startVoiceNow(event);
+    return true;
+  }
+  /* same line already speaking or queued: already covered, no duplicate */
+  if(currentVoiceEvent===event && voiceIsPlaying()) return true;
+  for(var i=0;i<voiceQueue.length;i++)
+    if(voiceQueue[i].event===event) return true;
+  /* repeat guard: stay quiet entirely rather than show silent text */
+  var repeatMs=VOICE_REPEAT_MS[event]||0;
+  if(repeatMs && tNow-(lastVoicePlayedAt[event]||0)<repeatMs){
+    voiceLogPush({event:event,ok:false,via:"repeat-guard"});
+    return true;
+  }
+  if(voiceIsPlaying() || tNow<voiceGapUntil){
+    /* important line preempts a calm one instead of waiting behind it */
+    var curPri=VOICE_PRIORITY[currentVoiceEvent]||0;
+    if(voiceIsPlaying() && pri>=82 && curPri<=56){
+      voiceLogPush({event:event,ok:true,via:"preempt",over:currentVoiceEvent});
+      stopCurrentVoice(); voiceGapUntil=0;
+      startVoiceNow(event);
+      return true;
+    }
+    voiceQueue.push({event:event,pri:pri,at:tNow});
+    voiceQueue.sort(function(a,b){ return b.pri-a.pri || a.at-b.at; });
+    if(voiceQueue.length>3) voiceQueue.length=3;  /* keep 3 most important */
+    voiceLogPush({event:event,ok:true,via:"queued"});
+    scheduleVoiceDrain();
+    return true;                      /* accepted: caller must not text-fallback */
+  }
+  startVoiceNow(event);
+  return true;
+}
+/* HTMLAudio fallback (decode unavailable): play one element; on rejection
+   retry once fresh, then wait briefly for the decoded buffer to rescue. */
+function attemptVoice(el,event,isRetry,seq){
+  try{
+    el._primeToken=(el._primeToken||0)+1;   /* prime callback cannot kill this */
+    el.pause(); el.currentTime=0;
+    el.muted=false; el.volume=1.0;
+    el.playbackRate=CHAR_VOICE_RATE[CHARS[charIdx].id]||1;
+    el.preservesPitch=false; el.webkitPreservesPitch=false;
+    currentVoiceEl=el; voiceEls[event]=el;
+    el.onended=function(){ finishVoice(event,seq); };
+    var p=el.play();
+    if(p&&p.then) p.then(function(){
+      el._primed=true;
+      voiceLogPush({event:event,ok:true,via:"element",retry:!!isRetry});
+    },function(){
+      voiceLogPush({event:event,ok:false,via:"element",retry:!!isRetry});
+      if(seq!==voiceSeq) return;
+      if(!isRetry){
+        var fresh=new Audio(AUDIO_ASSETS.voice[event]);
+        fresh.preload="auto"; fresh.volume=1.0;
+        attemptVoice(fresh,event,true,seq); return;
+      }
+      rescueWithBuffer(event,seq,0);
+    });
+  }catch(e){
+    if(seq!==voiceSeq) return;
+    if(!isRetry) attemptVoice(new Audio(AUDIO_ASSETS.voice[event]),event,true,seq);
+    else rescueWithBuffer(event,seq,0);
+  }
+}
+function rescueWithBuffer(event,seq,tries){
+  if(seq!==voiceSeq || muted) return;
+  if(voiceBuffers[event] && audioCtx){
+    currentVoiceEl=null;
+    voiceLogPush({event:event,ok:true,via:"buffer-rescue"});
+    startVoiceNow(event);
+    return;
+  }
+  if(tries>=8){ finishVoice(event,seq); return; }
+  decodeVoiceBuffers();
+  setTimeout(function(){ rescueWithBuffer(event,seq,tries+1); },180);
 }
 var zenCalmIdx=0;
 function playZenCalmVoice(){
@@ -906,74 +1146,12 @@ function playZenCalmVoice(){
   if(playVoiceLine(ev)){ zenCalmIdx++; return true; }
   return false;
 }
-function playVoiceLine(event,force){
-  var line=VOICE_LINES[event]; if(!line) return false;
-  var tNow=performance.now();
-  if(!force && tNow<voiceCooldownUntil) return false;   /* ~4s cooldown, no overlap */
-  if(voiceIsPlaying()){
-    if(!force) return false;                            /* never overlap */
-    stopVoice();                                        /* game-over line wins */
-  }
-  voiceCooldownUntil=tNow+(zenMode?6000:VOICE_COOLDOWN_MS); lastVoiceEvent=event;
-  funnyBubbleUntil=tNow+3200;   /* recorded voice bubble wins over funny text */
-  /* speech bubble near the character, labelled with who is speaking */
-  var sp=$("speech");
-  if(sp){
-    sp.textContent=line;
-    sp.setAttribute("data-who","🎙️ "+CHARS[charIdx].name);
-    sp.className="speech show"+(event==="over"?" over":"");
-    clearTimeout(speechTimer);
-    var durMs=2600;
-    try{ var d=getVoiceEl(event).duration;
-      if(isFinite(d)&&d>0) durMs=Math.max(2600,d*1000+350); }catch(e){}
-    funnyBubbleUntil=tNow+durMs+600;
-    speechTimer=setTimeout(function(){ sp.className="speech"; },durMs);
-  }
-  if(muted) return true;                                /* bubble only */
-  attemptVoice(getVoiceEl(event),event,false);
-  return true;
-}
-/* Play one voice element; on rejection retry once with a fresh element
-   built from the same embedded data URI. Never throws into the game. */
-function attemptVoice(el,event,isRetry){
-  try{
-    el._primeToken=(el._primeToken||0)+1;   /* prime callback can no longer kill this */
-    el.pause(); el.currentTime=0;
-    el.muted=false; el.volume=1.0;
-    el.playbackRate=CHAR_VOICE_RATE[CHARS[charIdx].id]||1;
-    el.preservesPitch=false; el.webkitPreservesPitch=false;
-    currentVoiceEl=el;
-    voiceEls[event]=el;
-    duckMusic(true);
-    clearTimeout(voiceDuckTimer);
-    voiceDuckTimer=setTimeout(function(){ duckMusic(false); },4600);  /* safety restore */
-    el.onended=function(){
-      if(currentVoiceEl===el) currentVoiceEl=null;
-      clearTimeout(voiceDuckTimer); duckMusic(false);
-    };
-    var p=el.play();
-    if(p&&p.then) p.then(function(){
-      el._primed=true;
-      voiceLog.push({event:event,ok:true,retry:!!isRetry,t:Date.now()});
-      if(voiceLog.length>60) voiceLog.shift();
-    },function(){
-      voiceLog.push({event:event,ok:false,retry:!!isRetry,t:Date.now()});
-      if(voiceLog.length>60) voiceLog.shift();
-      if(!isRetry){ var fresh=new Audio(AUDIO_ASSETS.voice[event]);
-        fresh.preload="auto"; fresh.volume=1.0;
-        attemptVoice(fresh,event,true); return; }
-      if(currentVoiceEl===el) currentVoiceEl=null;
-      clearTimeout(voiceDuckTimer); duckMusic(false);
-    });
-  }catch(e){
-    if(!isRetry){ attemptVoice(new Audio(AUDIO_ASSETS.voice[event]),event,true); }
-    else { clearTimeout(voiceDuckTimer); duckMusic(false); }
-  }
-}
-/* Unlock audio inside a real user gesture: resume the AudioContext and
-   prime every voice element (muted play -> pause -> reset -> unmute) so
-   later timed lines pass autoplay policies. exceptEvent is the line about
-   to play for real in this same gesture, so it is not primed.          */
+/* Unlock audio inside a real user gesture: resume the context and make
+   sure buffers are decoding. HTMLAudio elements are primed (muted play)
+   ONLY when WebAudio decoding is unavailable, so a tap never fires 12
+   competing muted plays that could race the real line. Race-safe: a
+   prime callback whose token was superseded by real playback does
+   nothing. exceptEvent is about to play for real in this same gesture. */
 var audioPrimed=false;
 function primeOne(el){
   if(!el || el._primed) return;
@@ -982,10 +1160,10 @@ function primeOne(el){
   try{
     el.muted=true; el.volume=1.0;
     var done=function(ok){
-      if(el._primeToken!==token) return;  /* real playback took over: hands off */
+      if(el._primeToken!==token) return;  /* real playback took over */
       try{ el.pause(); el.currentTime=0; }catch(e){}
       el.muted=false; el.volume=1.0;
-      if(ok) el._primed=true;             /* rejected: retry on next gesture */
+      if(ok) el._primed=true;
     };
     var p=el.play();
     if(p&&p.then) p.then(function(){ done(true); },function(){ done(false); });
@@ -995,14 +1173,16 @@ function primeOne(el){
 function primeAudio(exceptEvent,skipBgm){
   ensureAudio();
   if(audioCtx && audioCtx.state==="suspended") audioCtx.resume();
+  decodeVoiceBuffers();
   if(muted) return;
   audioPrimed=true;
-  /* Prime every not-yet-unlocked clip synchronously inside this gesture.
-     exceptEvent is about to play for real in the same gesture, which
-     unlocks it by itself. Already-primed clips are skipped, so calling
-     this on every tap costs nothing after the first successful unlock. */
-  for(var ev in AUDIO_ASSETS.voice){
-    if(ev!==exceptEvent) primeOne(getVoiceEl(ev));
+  var decodeDead=!audioCtx || !audioCtx.decodeAudioData ||
+    Object.keys(AUDIO_ASSETS.voice).every(function(ev){
+      return voiceBufferState[ev]==="failed"; });
+  if(decodeDead){
+    for(var ev in AUDIO_ASSETS.voice){
+      if(ev!==exceptEvent) primeOne(getVoiceEl(ev));
+    }
   }
   if(!skipBgm && bgmAudio && bgmAudio.paused && !bgmAudio._primed){
     var bel=bgmAudio, btoken=(bel._primeToken=(bel._primeToken||0)+1);
@@ -1019,20 +1199,31 @@ function primeAudio(exceptEvent,skipBgm){
     }catch(e){ if(bel._primeToken===btoken) bel.muted=false; }
   }
 }
-/* small read-only state hook so playback can be verified in a probe */
+/* small hidden debug hook (no visible UI): verify every line in a probe */
 window.CGPA_BACHAO_AUDIO={
   voiceState:function(){
     var el=currentVoiceEl;
-    return { primed:audioPrimed, muted:muted, event:lastVoiceEvent,
+    return { primed:audioPrimed, muted:muted, event:currentVoiceEvent,
+      lastEvent:lastVoiceEvent, via:currentVoiceVia,
       playing:voiceIsPlaying(),
-      paused:el?el.paused:null, ended:el?el.ended:null,
-      currentTime:el?el.currentTime:null, duration:el?el.duration:null,
-      volume:el?el.volume:null,
+      queued:voiceQueue.map(function(q){ return q.event; }),
+      paused:el?el.paused:(currentVoiceSrc?false:null),
+      ended:el?el.ended:(currentVoiceSrc?false:null),
+      currentTime:el?el.currentTime:
+        (currentVoiceSrc?(performance.now()-currentVoiceStartedAt)/1000:null),
+      duration:el?el.duration:
+        (currentVoiceSrc?currentVoiceDurMs/1000:null),
+      volume:el?el.volume:
+        (currentVoiceEvent?(VOICE_GAIN[currentVoiceEvent]||1):null),
+      ctxState:audioCtx?audioCtx.state:null,
+      buffersReady:Object.keys(voiceBuffers),
       bgmPaused:bgmAudio?bgmAudio.paused:null,
       bgmTime:bgmAudio?bgmAudio.currentTime:null,
       bgmVolume:bgmAudio?bgmAudio.volume:null };
   },
   log:function(){ return voiceLog.slice(); },
+  lines:function(){ return Object.assign({},VOICE_LINES); },
+  play:function(ev){ return playVoiceLine(ev,true); },
   primedEvents:function(){ var out=[];
     for(var ev in voiceEls){ if(voiceEls[ev]._primed) out.push(ev); } return out; }
 };
@@ -1191,24 +1382,21 @@ function saveBestIfNeeded(){
   return changed;
 }
 /* ---- Funny Bangla / Banglish / Barishal-Noakhali flavour lines ----
-   Text bubbles only; the 8 recorded voice lines stay exactly as-is
-   and always win the bubble (see funnyBubbleUntil). Short + warm.   */
+   Extra text-only jokes. Recorded lines are NOT in these pools: a
+   recorded line always speaks (queued if needed), never shows as
+   silent text. Voice bubble always wins (see funnyBubbleUntil).    */
 var FUNNY_LINES={
-  viva:["Halay kamda korlo ki! Sir viva-te bass diye diche!",
-        "Question hard korse re, matha ghurtese!",
-        "Kire, huni na ni? Viva aise, palao!",
+  viva:["Kire, huni na ni? Viva aise, palao!",
         "Ammu re, viva aise! Matha nichu kor!",
         "Ki koilam, bujhla ni? Duck koro ekhon!"],
-  assignment:["Mor jala, assignment abar ailo!",
-        "Halay assignment diche abar? Deadline kalke!",
+  assignment:["Halay assignment diche abar? Deadline kalke!",
         "Assignment-er pahar, ami ekla manus!",
         "Kire, assignment huni na ni? Laf dao!"],
   near:["Uff! Ek chul-er jonno beche gelam!",
         "Mor jala, dhora khaitam ekhon-i!",
         "Halay kamda korlo ki! Close call re!",
         "Bachsi re bachsi, CGPA bachse!"],
-  cha:["Cha khaisi, ekhon turbo! Ki koilam bujhla ni?",
-        "Cha mane energy, energy mane CGPA!",
+  cha:["Cha mane energy, energy mane CGPA!",
         "Aha cha! Mon-ta thanda hoilo re.",
         "Canteen-er cha, semester-er jaan!"],
   notes:["Bondhur notes paiso, ekhon raja tumi!",
@@ -1217,13 +1405,11 @@ var FUNNY_LINES={
   shieldhit:["Notes diye beche geso, halay kamda korlo ki!",
         "Shield sesh, kintu ami ekhono dourai!",
         "Mor jala! Ekbar bachlam, abar na!"],
-  final:["Palao palao, Final Exam pichone!",
-        "Ammu re, Final Exam aise!",
-        "Question hard korse re, dour dao jore!"],
-  over:["Ahare, CGPA shesh! Abar dour dimu!",
-        "Mor jala, dhora khailam re!",
+  final:["Ammu re, Final Exam aise!",
+        "Final Exam-er gondho paccho ni? Dour!"],
+  over:["Mor jala, dhora khailam re!",
         "Halay kamda korlo ki! Abar try korbo!"],
-  zen:["Nishash naw, cha khaw, mon thanda koro.",
+  zen:["Mon thanda koro, cha-e chumuk dao.",
         "Aste aste dourao, tension nai ekhane.",
         "Ki koilam bujhla ni? Relax, relax.",
         "Huni na ni? Ekhane morte hobe na.",
@@ -1231,8 +1417,7 @@ var FUNNY_LINES={
   zenbump:["Aste! Cha pore jabe to!",
         "Thanda mathay abar dourao.",
         "Mor jala na, Zen mode-e bhoy nai."],
-  start:["Dour dao! CGPA bachao, halay!",
-        "Ki koilam bujhla ni? Palao ekhon!",
+  start:["Ki koilam bujhla ni? Palao ekhon!",
         "Kire, ready ni? Dour shuru!"],
   semester:["Semester sesh! Cha party pakka!",
         "Bachsi re! Next semester ashtese."],
@@ -1244,7 +1429,7 @@ var lastFunnyIdx={}, funnyTimer=null;
 function sayFunny(trigger,force){
   var pool=FUNNY_LINES[trigger]; if(!pool||!pool.length) return false;
   var tNow=performance.now();
-  if(voiceIsPlaying()) return false;                 /* voice bubble priority */
+  if(voiceIsPlaying() || voiceQueue.length) return false; /* voice priority */
   if(!force && tNow<funnyBubbleUntil) return false;  /* anti-spam cooldown */
   var idx=Math.floor(Math.random()*pool.length);
   if(pool.length>1 && idx===lastFunnyIdx[trigger]) idx=(idx+1)%pool.length;
@@ -1461,8 +1646,14 @@ function setMode(zen,announce){
       v2.name=sanitizeName(nameEl.value); nameEl.value=v2.name; storageSet();
     });
   }
-  $("modeNormal").addEventListener("click",function(){ primeAudio(null,true); sfx("click"); setMode(false,true); });
-  $("modeZen").addEventListener("click",function(){ primeAudio(null,true); sfx("click"); setMode(true,true); });
+  $("modeNormal").addEventListener("click",function(){
+    var was=zenMode; primeAudio("start",true); sfx("click"); setMode(false,true);
+    if(was) playVoiceLine("start",true);   /* audible mode confirmation */
+  });
+  $("modeZen").addEventListener("click",function(){
+    var was=zenMode; primeAudio("zen",true); sfx("click"); setMode(true,true);
+    if(!was) playVoiceLine("zen",true);    /* "Nishash naw..." right away */
+  });
   $("btnChallenge").addEventListener("click",function(){
     sfx("click");
     v2.name=sanitizeName(($("playerName")||{}).value)||v2.name; storageSet();
@@ -2175,10 +2366,7 @@ function spawnObstacle(){
   if(flying){
     obstacles.push({type:"viva", x:W+40, w:150, h:52, label:VIVAS[Math.floor(Math.random()*VIVAS.length)],
       reason:"Halay kamda korlo ki! Sir viva-te bass diye diche, ‘mone porche na’ bollei hobe na!"});
-    var vivaEv=Math.random()<0.30?"hard":"viva";
-    if(zenMode){ playVoiceLine(vivaEv); }
-    else if(!(Math.random()<0.85 && playVoiceLine(vivaEv))) sayFunny("viva");
-    return;
+    return;   /* voice fires when the viva approaches (see update) */
   }
   var roll=Math.random();
   if(roll<0.42){
@@ -2187,8 +2375,7 @@ function spawnObstacle(){
   }else if(roll<0.62){
     obstacles.push({type:"assignment", x:W+40, w:72, h:56, label:"Assignment Pahar",
       reason:"Mor jala, assignment-er pahar-e chapa porso! Deadline chilo gotokal 😱"});
-    if(zenMode){ playVoiceLine("assignment"); }
-    else if(!(Math.random()<0.8 && playVoiceLine("assignment"))) sayFunny("assignment");
+    /* voice fires when the assignment approaches (see update) */
   }else if(roll<0.82){
     obstacles.push({type:"labreport", x:W+40, w:62, h:62, label:"Lab Report",
       reason:"Lab report joma dao! Sign chara dhora khaiso, huni na ni 📁"});
@@ -2558,8 +2745,7 @@ function collect(p){
   }else if(p.type==="cha"){
     bonus+=28; sfx("slurp"); missionProgress("cha",1);
     floater(px,py-48,"Cha power! ☕ +CGPA","#fed7aa"); burst(p.x,p.box.y+19,"#fb923c",14);
-    if(zenMode){ playVoiceLine("cha"); }
-    else if(!(Math.random()<0.85 && playVoiceLine("cha"))) sayFunny("cha");
+    playVoiceLine("cha");   /* cha collect always speaks (queued if busy) */
   }else{
     shield=true; sfx("shield"); missionProgress("notes",1);
     floater(px,py-48,"Friend-er Notes! Shield 🛡️","#93c5fd"); burst(p.x,p.box.y+19,"#3b82f6",16);
@@ -2581,7 +2767,7 @@ function hitObstacle(o){
     burst(o.box.x+o.box.w/2,o.box.y+o.box.h/2,"#3b82f6",24);
     floater(playerX(),groundY()-player.y-120,"Notes diye beche geso! 📒💥","#93c5fd");
     showToast("Shield sesh! Friend-er notes kaj korse 😮‍💨");
-    if(!(Math.random()<0.9 && playVoiceLine("low"))) sayFunny("shieldhit");
+    playVoiceLine("low");   /* shield save always speaks */
     return true;
   }
   gameOver(o);
@@ -2589,14 +2775,13 @@ function hitObstacle(o){
 }
 function gameOver(o){
   state="over"; stopMusic(); sfx("hit"); shakeT=.5;
-  setTimeout(function(){ playVoiceLine("over",true); },900); player.squash=0.78;
+  setTimeout(function(){ if(state==="over") playVoiceLine("over",true); },900); player.squash=0.78;
   lastReason = (CHARS[charIdx].id==="proxy" && o.type==="gate")
     ? "Proxy dhora porse! Sir roll call-e dhore felse 😱" : o.reason;
   var finalCgpa=cgpa();
   saveBestIfNeeded();
   if(finalCgpa>bestCgpa) bestCgpa=finalCgpa;
   storageSet(); renderBest(); renderMissions();
-  setTimeout(function(){ sayFunny("over",true); },3400);
   burst(playerX(),groundY()-52,"#ef4444",28);
   if(finalCgpa>=3.40) confetti(W/2,H*0.32,70);
   $("overReason").textContent=lastReason;
@@ -2663,7 +2848,7 @@ function update(dt,now){
   var worldSpeed = freezeT>0 ? 0 : speed;
   if(freezeT>0) freezeT-=dt;
   if(ghostT>0){ ghostT-=dt;
-    if(ghostT<=0 && CHARS[charIdx].id==="proxy" && Math.random()<0.9) playVoiceLine("proxy");
+    if(ghostT<=0 && CHARS[charIdx].id==="proxy") playVoiceLine("proxy");
   }
   if(magnetT>0) magnetT-=dt;
   if(invT>0) invT-=dt;
@@ -2687,7 +2872,7 @@ function update(dt,now){
     if(!zenMode){   /* Zen-e Final Exam-er tara nai */
       warnT=3.2; showBanner("⚠️ Final Exam ashtese! Palao halay!");
       sfx("warn");
-      if(!playVoiceLine(Math.random()<0.35?"palao":"warn")) sayFunny("final",true);
+      playVoiceLine(Math.random()<0.35?"palao":"warn");
     }
   }
   if(warnT>0) warnT-=dt;
@@ -2734,10 +2919,18 @@ function update(dt,now){
   for(var i=obstacles.length-1;i>=0;i--){
     var o=obstacles[i]; o.x-=worldSpeed*dt;
     if(o.x<-190){ obstacles.splice(i,1); bonus+=6;
-      if(o.type==="gate" && CHARS[charIdx].id==="proxy" && Math.random()<0.9) playVoiceLine("proxy");
-      else if(cgpa()<2.35 && Math.random()<0.65) playVoiceLine("low");
+      if(o.type==="gate" && CHARS[charIdx].id==="proxy") playVoiceLine("proxy");
+      else if(cgpa()<2.35) playVoiceLine("low");
       continue; }
     drawObstacleBoxOnly(o);
+    /* Approach voice: assignment/viva reliably speak as they come into
+       view -- every time (queued by priority if another line is on),
+       never a chance roll and never silent text. */
+    if(!o.voiceWarned && o.x<px+600 && o.x>px){
+      if(o.type==="assignment"){ o.voiceWarned=true; playVoiceLine("assignment"); }
+      else if(o.type==="viva"){ o.voiceWarned=true;
+        playVoiceLine(Math.random()<0.30?"hard":"viva"); }
+    }
     /* close-call bonus: squeaked past an obstacle by a hair */
     if(o.box && !o.counted && o.box.x+o.box.w < px-17){
       o.counted=true;
@@ -2751,8 +2944,7 @@ function update(dt,now){
         floater(px,gy-player.y-122,"Close call! 😱 +CGPA","#fda4af");
         burst(px,gy-player.y-60,"#fda4af",8);
         var nearEv=Math.random()<0.40?"hard":(Math.random()<0.55?"palao":"low");
-        if(zenMode){ playVoiceLine(nearEv); }
-        else if(!(Math.random()<0.55 && playVoiceLine(nearEv))) sayFunny("near");
+        playVoiceLine(nearEv);   /* close call always speaks */
       }
     }
     if(o.box && overlap(pBox,o.box)){
@@ -3022,7 +3214,6 @@ function startGame(){
   showBanner(zenMode?"🍵 Zen Mode — nishash naw, cha khaw":
     "🏃 "+CHARS[charIdx].name+" dour shuru, halay!",true,1700);
   showToast(zenMode?"Morte hobe na — aste dourao, cha nao, relax 🍵":CHARS[charIdx].desc,2600);
-  if(!zenMode) setTimeout(function(){ sayFunny("start"); },2900);
   sfx("whistle"); startMusic();
   /* start line immediately, inside the DOUR DAO gesture, every run */
   playVoiceLine(zenMode?"zen":"start",true);
@@ -3064,7 +3255,9 @@ function toggleSound(){
   ensureAudio();
   if(masterGain) masterGain.gain.setTargetAtTime(muted?0:1,audioCtx.currentTime,0.03);
   if(muted){ stopMusic(); stopVoice(); }
-  else { primeAudio(null,state==="playing"); sfx("click"); if(state==="playing") startMusic(); }
+  else { primeAudio(zenMode?"zen":"start",state==="playing"); sfx("click");
+    if(state==="playing") startMusic();
+    else playVoiceLine(zenMode?"zen":"start",true); }
   syncSoundBtns();
 }
 $("btnSound").addEventListener("click",toggleSound);
