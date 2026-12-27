@@ -1115,7 +1115,7 @@
   @media (prefers-reduced-motion:reduce){ #btnStart{animation:none} }
 
   /* ===== Loading scene: PUBG / Free Fire style cover splash =====
-     Full-screen cover art for ~2.6s with an angled loading bar,
+     Full-screen cover art for ~2.6s with a small slim neon loading bar,
      percentage, status line and a funny tip, then fades into the
      menu. Tap / click / any key skips. Portrait phones show the
      whole cover (all 5 characters) over a blurred fill instead of
@@ -1132,46 +1132,45 @@
     background:linear-gradient(180deg,transparent 0%,transparent 68%,
       rgba(5,9,22,.32) 88%,rgba(5,9,22,.58) 100%)}
   .loading-panel{position:absolute;left:50%;transform:translateX(-50%);
-    bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-    width:min(400px,calc(100% - 56px));text-align:center;
-    animation:loadingUp .45s cubic-bezier(.2,1.4,.35,1) both .12s}
-  @keyframes loadingUp{from{opacity:0;transform:translateX(-50%) translateY(14px)}
+    bottom:calc(18px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:min(300px,calc(100% - 84px));text-align:center;
+    animation:loadingUp .45s ease-out both .12s}
+  @keyframes loadingUp{from{opacity:0;transform:translateX(-50%) translateY(10px)}
     to{opacity:1;transform:translateX(-50%) translateY(0)}}
-  .loading-tip{display:inline-block;margin:0 0 7px;padding:3px 11px;border-radius:99px;
-    background:rgba(8,15,34,.5);border:1px solid rgba(251,191,36,.45);
-    color:#fde68a;font-family:"Baloo Da 2",sans-serif;font-weight:700;
-    font-size:11.5px;line-height:1.35;
-    backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
-  .loading-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 3px 5px}
-  .loading-status{color:#fff;font-family:"Baloo Da 2",sans-serif;font-weight:700;
-    font-size:12.5px;text-shadow:0 1px 8px rgba(0,0,0,.7)}
-  .loading-pct{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:700;
-    font-size:15px;line-height:1;color:#ffb25e;
-    text-shadow:0 1px 6px rgba(0,0,0,.65);
+  .loading-tip{display:block;margin:0 0 8px;padding:0;
+    color:rgba(255,255,255,.72);font-family:"Baloo Da 2",sans-serif;font-weight:600;
+    font-size:10.5px;line-height:1.3;letter-spacing:.02em;
+    text-shadow:0 1px 8px rgba(0,0,0,.75)}
+  .loading-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 1px 6px}
+  .loading-status{color:rgba(255,255,255,.88);font-family:"Baloo Da 2",sans-serif;font-weight:600;
+    font-size:11px;letter-spacing:.03em;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+  .loading-pct{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:600;
+    font-size:12px;line-height:1;color:#67e8f9;
+    text-shadow:0 0 8px rgba(34,211,238,.9),0 0 18px rgba(34,211,238,.45);
     font-variant-numeric:tabular-nums}
-  .loading-bar{height:7px;border-radius:99px;overflow:hidden;
-    background:rgba(5,9,22,.55);border:1px solid rgba(255,255,255,.4);
-    box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 1px 3px rgba(0,0,0,.5)}
+  .loading-bar{height:4px;border-radius:99px;overflow:visible;
+    background:rgba(255,255,255,.16);
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
   .loading-bar i{display:block;height:100%;width:0%;border-radius:99px;position:relative;
-    background:repeating-linear-gradient(115deg,rgba(255,255,255,.3) 0 7px,transparent 7px 14px),
-      linear-gradient(90deg,#fbbf24,#f97316 55%,#fb7185);
-    background-size:20px 100%,100% 100%;
-    box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 10px rgba(249,115,22,.65);
-    animation:loadingStripes .55s linear infinite}
-  @keyframes loadingStripes{to{background-position:20px 0,0 0}}
-  .loading-skip{margin:6px 0 0;text-align:center;color:rgba(255,255,255,.75);
-    font-family:"Baloo Da 2",sans-serif;font-weight:700;font-size:10.5px;
-    text-shadow:0 1px 8px rgba(0,0,0,.7);animation:skipPulse 1.4s ease-in-out infinite}
-  @keyframes skipPulse{0%,100%{opacity:.55}50%{opacity:1}}
+    background:linear-gradient(90deg,#22d3ee,#818cf8 52%,#f472b6);
+    box-shadow:0 0 8px rgba(34,211,238,.95),0 0 18px rgba(129,140,248,.75),0 0 30px rgba(244,114,182,.45);
+    transition:width .12s linear}
+  .loading-bar i::after{content:"";position:absolute;right:-1px;top:50%;
+    width:7px;height:7px;border-radius:50%;transform:translate(50%,-50%);
+    background:#fff;box-shadow:0 0 8px 2px rgba(103,232,249,.95),0 0 16px 5px rgba(244,114,182,.55)}
+  .loading-skip{margin:8px 0 0;text-align:center;color:rgba(255,255,255,.55);
+    font-family:"Baloo Da 2",sans-serif;font-weight:600;font-size:9.5px;letter-spacing:.04em;
+    text-shadow:0 1px 8px rgba(0,0,0,.7);animation:skipPulse 1.6s ease-in-out infinite}
+  @keyframes skipPulse{0%,100%{opacity:.5}50%{opacity:.9}}
   @media (orientation:portrait){
     .loading-cover{object-fit:contain;object-position:center 40%}
     .loading-shade{background:linear-gradient(180deg,transparent 0%,
       transparent 66%,rgba(5,9,22,.36) 88%,rgba(5,9,22,.62) 100%)}
   }
   @media (max-width:640px){
-    .loading-panel{bottom:calc(13px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
-      width:min(340px,calc(100% - 48px))}
-    .loading-bar{height:6px}
+    .loading-panel{bottom:calc(15px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+      width:min(264px,calc(100% - 76px))}
+    .loading-bar{height:3.5px}
   }
   @media (prefers-reduced-motion:reduce){
     .loading-cover,.loading-panel,.loading-bar i,.loading-skip{animation:none}
