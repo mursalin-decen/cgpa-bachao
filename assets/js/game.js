@@ -4253,3 +4253,72 @@ resize();
 buildChars();
 updateHud(); updatePowerBtn(); wakeControls();
 requestAnimationFrame(function(now){ resize(); lastT=now; requestAnimationFrame(loop); });
+
+/* ================= Loading scene =================
+   PUBG / Free Fire style cover splash on entry: full-screen cover
+   art, angled loading bar + percentage + funny Banglish tip for
+   ~2.6s, then fades into the menu. Tap / click / any key skips
+   (the skip gesture is swallowed so it never starts the game). */
+(function(){
+  var el=$("loading"); if(!el) return;
+  var fill=$("loadingFill"), pctEl=$("loadingPct"),
+      statusEl=$("loadingStatus"), tipEl=$("loadingTip");
+  var TIPS=[
+    "💡 Tip: Viva dekhle slide maro, Assignment dekhle jump!",
+    "💡 Tip: Cha ☕ khele speed barbe — mama, arekta cha!",
+    "💡 Tip: Shefaul select korle apura safe, tumi-o safe 😄",
+    "💡 Tip: Mursalin double jump pare — backbench power!",
+    "💡 Tip: Notes 📒 nile CGPA nijei laf diye uthbe!",
+    "💡 Tip: Attendance 75% er niche gele sir dhore felbe!",
+    "💡 Tip: Roxy CR Bhai skill chaple sob obstacle freeze ❄️",
+    "💡 Tip: Rifat rat jege pore, tai Last Night Rush speed beshi 🌙"
+  ];
+  tipEl.textContent=TIPS[Math.floor(Math.random()*TIPS.length)];
+  var STAGES=[
+    [0,"Campus sajano hocche… 🏫"],
+    [24,"Cha dokane cha bosano hocche… ☕"],
+    [48,"Assignment gula lukano hocche… 📚"],
+    [70,"Viva sir ke ghum parani hocche… 🤫"],
+    [88,"CGPA polish kora hocche… ✨"],
+    [100,"Ready! Dour dao, halay! 🏃"]
+  ];
+  var reduced=window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var DURATION=reduced?1400:2600, HOLD=240;
+  var startAt=performance.now(), finished=false, rafId=0, stageIdx=-1;
+  function setPct(p){
+    var shown=Math.min(100,Math.floor(p));
+    fill.style.width=p+"%";
+    pctEl.textContent=shown+"%";
+    var idx=0;
+    for(var i=0;i<STAGES.length;i++){ if(p>=STAGES[i][0]) idx=i; }
+    if(idx!==stageIdx){ stageIdx=idx; statusEl.textContent=STAGES[idx][1]; }
+  }
+  function finish(){
+    if(finished) return; finished=true;
+    cancelAnimationFrame(rafId);
+    setPct(100);
+    setTimeout(function(){
+      el.classList.add("done");
+      el.setAttribute("aria-hidden","true");
+      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); },600);
+    },HOLD);
+  }
+  function tick(now){
+    if(finished) return;
+    var t=Math.min(1,(now-startAt)/DURATION);
+    /* fast start, slow tail — like a real game loading bar */
+    setPct(100*(1-Math.pow(1-t,1.65)));
+    if(t>=1){ finish(); return; }
+    rafId=requestAnimationFrame(tick);
+  }
+  setPct(0);
+  rafId=requestAnimationFrame(tick);
+  el.addEventListener("pointerdown",function(e){
+    e.preventDefault(); e.stopPropagation(); finish();
+  });
+  window.addEventListener("keydown",function(e){
+    if(finished || !document.body.contains(el)) return;
+    e.preventDefault(); e.stopPropagation(); finish();
+  },true);
+})();
