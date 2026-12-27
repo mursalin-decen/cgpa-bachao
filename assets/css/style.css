@@ -1113,3 +1113,67 @@
     #btnStart{font-size:25px;padding:14px 18px;min-height:62px;width:96%}
   }
   @media (prefers-reduced-motion:reduce){ #btnStart{animation:none} }
+
+  /* ===== Loading scene: PUBG / Free Fire style cover splash =====
+     Full-screen cover art for ~2.6s with an angled loading bar,
+     percentage, status line and a funny tip, then fades into the
+     menu. Tap / click / any key skips. Portrait phones show the
+     whole cover (all 5 characters) over a blurred fill instead of
+     cropping the sides off. */
+  .loading{position:fixed;inset:0;z-index:100;overflow:hidden;background:#0a142c;
+    cursor:pointer;opacity:1;transition:opacity .5s ease}
+  .loading.done{opacity:0;pointer-events:none}
+  .loading-bg{position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;
+    filter:blur(26px) brightness(.72) saturate(1.15);transform:scale(1.06)}
+  .loading-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;
+    object-position:center 42%;animation:coverZoom 3.4s ease-out both}
+  @keyframes coverZoom{from{transform:scale(1.07)}to{transform:scale(1)}}
+  .loading-shade{position:absolute;inset:0;pointer-events:none;
+    background:linear-gradient(180deg,transparent 0%,transparent 68%,
+      rgba(5,9,22,.32) 88%,rgba(5,9,22,.58) 100%)}
+  .loading-panel{position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:min(400px,calc(100% - 56px));text-align:center;
+    animation:loadingUp .45s cubic-bezier(.2,1.4,.35,1) both .12s}
+  @keyframes loadingUp{from{opacity:0;transform:translateX(-50%) translateY(14px)}
+    to{opacity:1;transform:translateX(-50%) translateY(0)}}
+  .loading-tip{display:inline-block;margin:0 0 7px;padding:3px 11px;border-radius:99px;
+    background:rgba(8,15,34,.5);border:1px solid rgba(251,191,36,.45);
+    color:#fde68a;font-family:"Baloo Da 2",sans-serif;font-weight:700;
+    font-size:11.5px;line-height:1.35;
+    backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+  .loading-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 3px 5px}
+  .loading-status{color:#fff;font-family:"Baloo Da 2",sans-serif;font-weight:700;
+    font-size:12.5px;text-shadow:0 1px 8px rgba(0,0,0,.7)}
+  .loading-pct{font-family:"Fredoka","Baloo Da 2",cursive;font-weight:700;
+    font-size:15px;line-height:1;color:#ffb25e;
+    text-shadow:0 1px 6px rgba(0,0,0,.65);
+    font-variant-numeric:tabular-nums}
+  .loading-bar{height:7px;border-radius:99px;overflow:hidden;
+    background:rgba(5,9,22,.55);border:1px solid rgba(255,255,255,.4);
+    box-shadow:0 4px 14px rgba(0,0,0,.35),inset 0 1px 3px rgba(0,0,0,.5)}
+  .loading-bar i{display:block;height:100%;width:0%;border-radius:99px;position:relative;
+    background:repeating-linear-gradient(115deg,rgba(255,255,255,.3) 0 7px,transparent 7px 14px),
+      linear-gradient(90deg,#fbbf24,#f97316 55%,#fb7185);
+    background-size:20px 100%,100% 100%;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 0 10px rgba(249,115,22,.65);
+    animation:loadingStripes .55s linear infinite}
+  @keyframes loadingStripes{to{background-position:20px 0,0 0}}
+  .loading-skip{margin:6px 0 0;text-align:center;color:rgba(255,255,255,.75);
+    font-family:"Baloo Da 2",sans-serif;font-weight:700;font-size:10.5px;
+    text-shadow:0 1px 8px rgba(0,0,0,.7);animation:skipPulse 1.4s ease-in-out infinite}
+  @keyframes skipPulse{0%,100%{opacity:.55}50%{opacity:1}}
+  @media (orientation:portrait){
+    .loading-cover{object-fit:contain;object-position:center 40%}
+    .loading-shade{background:linear-gradient(180deg,transparent 0%,
+      transparent 66%,rgba(5,9,22,.36) 88%,rgba(5,9,22,.62) 100%)}
+  }
+  @media (max-width:640px){
+    .loading-panel{bottom:calc(13px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+      width:min(340px,calc(100% - 48px))}
+    .loading-bar{height:6px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .loading-cover,.loading-panel,.loading-bar i,.loading-skip{animation:none}
+    .loading{transition:opacity .2s ease}
+  }
