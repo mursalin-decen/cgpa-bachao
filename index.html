@@ -6,7 +6,7 @@
        index.html            markup only (this file)
        assets/css/style.css  all styles
        assets/js/game.js     game logic, characters, voice & BGM
-       assets/images/        character faces, sprites, frames
+       assets/images/        cover art, character faces, sprites, frames
        assets/audio/         BGM + voice packs (mp3)
      Static site — deploy as-is on Vercel / GitHub Pages.
      ============================================================ -->
@@ -23,6 +23,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Baloo+Da+2:wght@600;700;800&family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" as="image" href="assets/images/cover.webp?v=2" fetchpriority="high">
 <link rel="preload" as="image" href="assets/images/frames-mursalin-v6.webp?v=6">
 <link rel="preload" as="image" href="assets/images/frames-afra-v6.webp?v=6">
 <link rel="preload" as="image" href="assets/images/frames-rifat-v6.webp?v=6">
@@ -31,6 +32,23 @@
 <link rel="stylesheet" href="assets/css/style.css" />
 </head>
 <body>
+<!-- LOADING SCENE: PUBG / Free Fire style cover splash, ~2.6s, tap to skip -->
+<div class="loading" id="loading" role="status" aria-label="CGPA Bachao loading hocche">
+  <img class="loading-bg" src="assets/images/cover.webp?v=2" alt="" aria-hidden="true" fetchpriority="high">
+  <img class="loading-cover" src="assets/images/cover.webp?v=2" fetchpriority="high"
+    alt="CGPA Bachao cover — Mursalin, Afra, Rifat, Roxy ar Shefaul campus-e douracche">
+  <div class="loading-shade" aria-hidden="true"></div>
+  <div class="loading-panel">
+    <p class="loading-tip" id="loadingTip">💡 Tip: Viva dekhle slide maro, Assignment dekhle jump!</p>
+    <div class="loading-row">
+      <span class="loading-status" id="loadingStatus">Campus sajano hocche…</span>
+      <span class="loading-pct" id="loadingPct">0%</span>
+    </div>
+    <div class="loading-bar" aria-hidden="true"><i id="loadingFill"></i></div>
+    <p class="loading-skip">Tap korlei skip ⏭️</p>
+  </div>
+</div>
+<noscript><style>.loading{display:none}</style></noscript>
 <div class="wrap">
   <div class="hud" aria-label="Score">
     <div class="stat cgpa"><div class="k">CGPA</div><div class="v" id="hudCgpa">2.00</div></div>
